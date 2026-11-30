@@ -4,6 +4,7 @@ import {
   box,
   cyl,
   hose,
+  tube,
   easeInOut,
   clamp01,
 } from "./utils.js";
@@ -700,61 +701,243 @@ function buildProcessing(mats, renderer, code) {
   const g = new THREE.Group();
   g.add(tslotBase(mats));
   const B = 0.036;
+  const DRUM_R = 0.172;
+  const TABLE_R = 0.16;
+  const FIX_R = 0.108;
+  const DRILL_REST_Y = B + 0.21;
+  const DRILL_TRAVEL = 0.062;
 
-  const rx = 0.0;
-  g.add(cyl(0.17, 0.17, 0.055, mats.graphite, 28, rx, B + 0.0275, 0));
+  const rb = (w, h, d, r, mat, x = 0, y = 0, z = 0) => {
+    const mesh = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, r), mat);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    return mesh;
+  };
+
+  /* index table pedestal */
+  g.add(cyl(DRUM_R + 0.008, DRUM_R + 0.014, 0.012, mats.graphite, 40, 0, B + 0.006, 0));
+  g.add(cyl(DRUM_R, DRUM_R + 0.006, 0.05, mats.darkGrey, 40, 0, B + 0.037, 0));
+  g.add(cyl(DRUM_R + 0.004, DRUM_R + 0.004, 0.006, mats.aluDark, 40, 0, B + 0.065, 0));
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    g.add(cyl(0.0042, 0.0042, 0.004, mats.chrome, 10, Math.cos(a) * 0.176, B + 0.014, Math.sin(a) * 0.176));
+  }
+  g.add(box(0.026, 0.01, 0.15, mats.hazard, -(DRUM_R + 0.002), B + 0.032, 0));
+
+  /* rotating table with machined surface */
   const table = new THREE.Group();
-  table.position.set(rx, B + 0.062, 0);
-  table.add(cyl(0.16, 0.16, 0.018, mats.aluDark, 32, 0, 0.009, 0));
-  table.add(cyl(0.035, 0.035, 0.03, mats.chrome, 18, 0, 0.03, 0));
+  table.name = `${code}-processing-table`;
+  table.position.set(0, B + 0.068, 0);
+  table.add(cyl(TABLE_R + 0.004, TABLE_R + 0.004, 0.006, mats.aluDark, 48, 0, 0.002, 0));
+  table.add(cyl(TABLE_R, TABLE_R, 0.012, mats.steel, 48, 0, 0.011, 0));
   for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2;
-    const fx = Math.cos(a) * 0.105;
-    const fz = Math.sin(a) * 0.105;
-    table.add(box(0.07, 0.016, 0.07, mats.alu, fx, 0.024, fz));
-    table.add(box(0.02, 0.02, 0.02, mats.graphite, fx - 0.05, 0.028, fz - 0.05));
-    if (i % 2 === 0) {
-      const p = createPuck(mats, 0.032, 0.024);
-      p.position.set(fx, 0.044, fz);
-      table.add(p);
+    const a = ((i + 0.5) / 4) * Math.PI * 2;
+    table.add(box(0.105, 0.0015, 0.006, mats.graphite, Math.cos(a) * 0.082, 0.0178, Math.sin(a) * 0.082, { rotY: -a }));
+  }
+  table.add(cyl(0.044, 0.048, 0.008, mats.aluDark, 30, 0, 0.019, 0));
+  table.add(cyl(0.03, 0.032, 0.024, mats.chrome, 24, 0, 0.033, 0));
+  table.add(cyl(0.015, 0.015, 0.006, mats.graphite, 20, 0, 0.048, 0));
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    table.add(cyl(0.003, 0.003, 0.003, mats.graphite, 10, Math.cos(a) * 0.036, 0.0228, Math.sin(a) * 0.036));
+  }
+  table.add(box(0.03, 0.008, 0.005, mats.steel, -0.163, 0.022, 0)); // home flag
+
+  /* fixtures: locating seat, dowels and spring clamp */
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2;
+    const fixture = new THREE.Group();
+    fixture.name = `${code}-processing-fixture-${i + 1}`;
+    fixture.position.set(Math.cos(a) * FIX_R, 0.017, Math.sin(a) * FIX_R);
+    fixture.rotation.y = -a;
+    fixture.add(rb(0.078, 0.012, 0.078, 0.004, mats.alu, 0, 0.006, 0));
+    fixture.add(cyl(0.04, 0.04, 0.004, mats.steel, 30, 0, 0.014, 0));
+    fixture.add(cyl(0.035, 0.035, 0.002, mats.aluDark, 30, 0, 0.0155, 0));
+    for (const [dx, dz] of [[-0.03, -0.03], [0.03, 0.03]]) {
+      fixture.add(cyl(0.0032, 0.0032, 0.007, mats.chrome, 10, dx, 0.015, dz));
+    }
+    fixture.add(box(0.007, 0.04, 0.014, mats.graphite, 0.036, 0.032, 0));
+    fixture.add(box(0.028, 0.004, 0.009, mats.chrome, 0.024, 0.0465, 0, { rotZ: 0.18 }));
+    fixture.add(cyl(0.004, 0.004, 0.003, mats.rubber, 10, 0.013, 0.0415, 0));
+    table.add(fixture);
+    if (i % 2 === 1) {
+      const part = createPuck(mats, 0.032, 0.024);
+      part.position.set(Math.cos(a) * FIX_R, 0.028, Math.sin(a) * FIX_R);
+      table.add(part);
     }
   }
   g.add(table);
 
-  // rotary actuator body, coupled to the table through a drive shaft
-  g.add(box(0.1, 0.07, 0.1, mats.bluePlastic, 0.27, B + 0.035, 0.02));
-  g.add(cyl(0.012, 0.012, 0.075, mats.chrome, 12, 0.1835, B + 0.06, 0.02, { rotZ: Math.PI / 2 }));
-  const valve = valveBlock(mats);
-  valve.position.set(0.3, B, -0.19);
-  g.add(valve);
-  g.add(hose([0.3, B + 0.09, -0.17], [0.3, B + 0.1, 0.02], 0.0042, mats.blueTube, 0.06, -0.03));
-  g.add(hose([0.3, B + 0.09, -0.2], [0.24, B + 0.12, -0.2], 0.0042, mats.blueTube, 0.04));
-  g.add(hose([0.26, B + 0.03, -0.18], [0.3, B + 0.03, -0.14], 0.0055, mats.blackCable, 0.02));
+  /* rotary actuator with pillow block and drive shaft */
+  const actuator = new THREE.Group();
+  actuator.name = `${code}-processing-actuator`;
+  actuator.position.set(0.28, B, 0.045);
+  actuator.add(rb(0.115, 0.012, 0.105, 0.003, mats.aluDark, 0, 0.006, 0));
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      actuator.add(cyl(0.0035, 0.0035, 0.005, mats.chrome, 10, sx * 0.048, 0.014, sz * 0.043));
+    }
+  }
+  actuator.add(box(0.09, 0.012, 0.09, mats.graphite, 0, 0.018, 0));
+  actuator.add(rb(0.085, 0.058, 0.085, 0.009, mats.bluePlastic, 0, 0.053, 0));
+  actuator.add(rb(0.006, 0.062, 0.088, 0.003, mats.graphite, -0.045, 0.053, 0));
+  actuator.add(rb(0.006, 0.062, 0.088, 0.003, mats.graphite, 0.045, 0.053, 0));
+  actuator.add(cyl(0.018, 0.018, 0.014, mats.aluDark, 20, -0.055, 0.045, 0, { rotZ: Math.PI / 2 }));
+  actuator.add(cyl(0.011, 0.011, 0.07, mats.chrome, 16, -0.086, 0.045, 0, { rotZ: Math.PI / 2 }));
+  actuator.add(rb(0.04, 0.03, 0.06, 0.004, mats.aluDark, -0.076, 0.027, 0));
+  actuator.add(rb(0.034, 0.05, 0.05, 0.006, mats.aluDark, -0.076, 0.045, 0));
+  actuator.add(cyl(0.005, 0.005, 0.012, mats.blueTube, 10, -0.018, 0.086, 0.012));
+  actuator.add(cyl(0.005, 0.005, 0.012, mats.blueTube, 10, 0.018, 0.086, 0.012));
+  actuator.add(box(0.03, 0.001, 0.02, mats.offWhite, 0, 0.083, -0.02));
+  g.add(actuator);
 
-  // safety light curtain posts
+  /* pneumatic panel: FRL and valve manifold */
+  const pneumatics = new THREE.Group();
+  pneumatics.name = `${code}-processing-pneumatics`;
+  pneumatics.add(rb(0.13, 0.012, 0.22, 0.003, mats.aluDark, 0.305, B + 0.006, -0.13));
+  const valve = valveBlock(mats);
+  valve.position.set(0.305, B + 0.012, -0.185);
+  pneumatics.add(valve);
+  pneumatics.add(cyl(0.03, 0.032, 0.008, mats.graphite, 20, 0.305, B + 0.016, -0.055));
+  const frl = new THREE.Group();
+  frl.position.set(0.305, B + 0.02, -0.055);
+  frl.add(cyl(0.026, 0.026, 0.07, mats.offWhite, 20, 0, 0.047, 0));
+  frl.add(cyl(0.023, 0.023, 0.035, mats.glassClear, 20, 0, 0.013, 0));
+  frl.add(cyl(0.03, 0.03, 0.012, mats.bluePlastic, 20, 0, 0.085, 0));
+  frl.add(cyl(0.022, 0.022, 0.028, mats.graphite, 18, 0, 0.104, 0));
+  frl.add(cyl(0.027, 0.027, 0.018, mats.blackPlastic, 18, 0, 0.126, 0));
+  frl.add(cyl(0.008, 0.008, 0.016, mats.chrome, 12, 0.028, 0.09, 0, { rotZ: Math.PI / 2 }));
+  pneumatics.add(frl);
+  g.add(pneumatics);
+
+  /* gantry with pneumatic drill head over the process position */
+  const frame = new THREE.Group();
+  frame.name = `${code}-processing-head`;
+  frame.add(rb(0.14, 0.012, 0.06, 0.003, mats.aluDark, 0, B + 0.006, 0.21));
+  for (const sx of [-1, 1]) {
+    frame.add(cyl(0.0065, 0.0065, 0.34, mats.chrome, 16, sx * 0.05, B + 0.182, 0.21));
+    frame.add(cyl(0.012, 0.012, 0.016, mats.aluDark, 16, sx * 0.05, B + 0.022, 0.21));
+    frame.add(cyl(0.0105, 0.0105, 0.014, mats.aluDark, 16, sx * 0.05, B + 0.338, 0.21));
+  }
+  frame.add(rb(0.12, 0.024, 0.14, 0.005, mats.alu, 0, B + 0.36, 0.15));
+  frame.add(box(0.05, 0.002, 0.03, mats.hazard, 0, B + 0.373, 0.2));
+  frame.add(cyl(0.03, 0.034, 0.008, mats.aluDark, 24, 0, B + 0.351, 0.105));
+
+  const drill = pneumaticCylinder(mats, { len: 0.13, r: 0.021, stroke: DRILL_TRAVEL });
+  drill.rotation.x = Math.PI;
+  drill.position.set(0, B + 0.358, 0.105);
+  frame.add(drill);
+
+  const drillHead = new THREE.Group();
+  drillHead.name = `${code}-processing-drill-head`;
+  drillHead.position.set(0, DRILL_REST_Y, 0.105);
+  drillHead.add(rb(0.09, 0.022, 0.075, 0.004, mats.aluDark, 0, 0, 0));
+  drillHead.add(rb(0.06, 0.006, 0.05, 0.002, mats.steel, 0, 0.014, 0));
+  const spindle = new THREE.Group();
+  spindle.add(cyl(0.02, 0.024, 0.018, mats.chrome, 20, 0, -0.019, 0));
+  spindle.add(cyl(0.006, 0.0025, 0.012, mats.steel, 14, 0, -0.034, 0));
+  spindle.add(box(0.014, 0.003, 0.003, mats.chrome, 0.011, -0.019, 0));
+  drillHead.add(spindle);
+  const spindleLed = box(0.006, 0.004, 0.002, mats.ledOff, 0.028, 0.002, 0.0382);
+  drillHead.add(spindleLed);
+  frame.add(drillHead);
+  g.add(frame);
+
+  /* part-present sensor and rotary home sensor */
+  const sensorArm = new THREE.Group();
+  sensorArm.name = `${code}-processing-sensor-arm`;
+  sensorArm.add(cyl(0.006, 0.008, 0.19, mats.aluDark, 12, 0, B + 0.095, -0.19));
+  sensorArm.add(cyl(0.014, 0.014, 0.008, mats.graphite, 14, 0, B + 0.004, -0.19));
+  sensorArm.add(box(0.014, 0.008, 0.09, mats.aluDark, 0, B + 0.19, -0.145));
+  g.add(sensorArm);
+  const partSensor = sensorBeam(mats, 0, B + 0.165, -0.108);
+  partSensor.children[1].material = mats.ledGreen;
+  g.add(partSensor);
+
+  g.add(cyl(0.005, 0.006, 0.086, mats.aluDark, 10, -0.198, B + 0.043, 0));
+  g.add(cyl(0.012, 0.012, 0.006, mats.graphite, 12, -0.198, B + 0.003, 0));
+  const homeSensor = sensorBeam(mats, -0.198, B + 0.09, 0);
+  homeSensor.children[1].material = mats.ledGreen;
+  homeSensor.rotation.y = Math.PI;
+  g.add(homeSensor);
+
+  /* local PLC box */
+  const plc = new THREE.Group();
+  plc.name = `${code}-processing-plc`;
+  plc.position.set(-0.225, B, 0.02);
+  plc.add(rb(0.07, 0.05, 0.09, 0.004, mats.graphite, 0, 0.031, 0));
+  plc.add(rb(0.074, 0.006, 0.094, 0.003, mats.aluDark, 0, 0.059, 0));
+  for (let i = 0; i < 3; i++) {
+    plc.add(cyl(0.0035, 0.0035, 0.003, [mats.ledGreen, mats.ledAmber, mats.ledOff][i], 10, -0.0365, 0.031, -0.02 + i * 0.02, { rotZ: Math.PI / 2 }));
+  }
+  g.add(plc);
+
+  /* safety light curtain posts */
   for (const sz of [-1, 1]) {
-    g.add(box(0.02, 0.24, 0.02, mats.yellow, -0.33, B + 0.12, sz * 0.22));
-    g.add(box(0.04, 0.012, 0.04, mats.aluDark, -0.33, B + 0.006, sz * 0.22));
-    g.add(box(0.024, 0.024, 0.024, mats.ledRed, -0.33, B + 0.2, sz * 0.22));
+    g.add(rb(0.04, 0.008, 0.04, 0.002, mats.aluDark, -0.33, B + 0.004, sz * 0.22));
+    g.add(box(0.042, 0.0015, 0.042, mats.hazard, -0.33, B + 0.009, sz * 0.22));
+    g.add(cyl(0.0095, 0.011, 0.3, mats.yellow, 16, -0.33, B + 0.164, sz * 0.22));
+    g.add(cyl(0.0115, 0.0115, 0.012, mats.blackPlastic, 16, -0.33, B + 0.318, sz * 0.22));
+    g.add(cyl(0.0075, 0.0075, 0.008, mats.ledRed, 12, -0.33, B + 0.328, sz * 0.22));
   }
 
   const light = stackLight(mats);
-  light.group.position.set(0.32, B, -0.2);
+  g.add(rb(0.06, 0.008, 0.06, 0.002, mats.aluDark, 0.34, B + 0.004, 0.19));
+  light.group.position.set(0.34, B + 0.008, 0.19);
   g.add(light.group);
+
+  /* hoses and cables, anchored on fittings */
+  g.add(hose([0.305, B + 0.155, -0.055], [0.305, B + 0.11, -0.17], 0.0042, mats.blueTube, 0.045, 0.012));
+  g.add(tube([[0.322, B + 0.104, -0.16], [0.346, B + 0.115, -0.07], [0.35, B + 0.1, 0.0], [0.325, B + 0.095, 0.045], [0.3, B + 0.092, 0.057]], 0.0042, mats.blueTube, 22, 7));
+  g.add(tube([[0.29, B + 0.104, -0.16], [0.255, B + 0.125, -0.07], [0.235, B + 0.1, 0.01], [0.25, B + 0.095, 0.045], [0.262, B + 0.092, 0.057]], 0.0042, mats.blueTube, 22, 7));
+  g.add(tube([[0.33, B + 0.112, -0.18], [0.35, B + 0.18, -0.06], [0.34, B + 0.27, 0.04], [0.26, B + 0.33, 0.09], [0.12, B + 0.34, 0.105], [0.035, B + 0.332, 0.105]], 0.0042, mats.blueTube, 30, 7));
+  g.add(tube([[0.285, B + 0.112, -0.18], [0.30, B + 0.17, -0.04], [0.28, B + 0.23, 0.06], [0.19, B + 0.27, 0.10], [0.09, B + 0.262, 0.108], [0.03, B + 0.258, 0.105]], 0.0042, mats.blueTube, 30, 7));
+  g.add(box(0.016, 0.007, 0.02, mats.aluDark, 0.26, B + 0.3445, 0.09));
+  g.add(box(0.016, 0.007, 0.02, mats.aluDark, 0.12, B + 0.3465, 0.105));
+  g.add(tube([[0.0, B + 0.19, -0.125], [0.02, B + 0.21, -0.17], [0.12, B + 0.09, -0.205], [0.2, B + 0.045, -0.21], [0.1, B + 0.02, -0.225], [-0.05, B + 0.016, -0.215], [-0.16, B + 0.016, -0.15], [-0.21, B + 0.02, -0.06], [-0.238, B + 0.03, -0.005]], 0.0028, mats.blackCable, 34, 6));
+  g.add(tube([[-0.198, B + 0.055, 0.014], [-0.206, B + 0.025, 0.02], [-0.214, B + 0.012, 0.008], [-0.24, B + 0.016, -0.004]], 0.0028, mats.blackCable, 12, 6));
+  g.add(tube([[0.245, B + 0.026, -0.005], [0.19, B + 0.02, -0.12], [0.1, B + 0.016, -0.2], [-0.02, B + 0.014, -0.212], [-0.13, B + 0.014, -0.17], [-0.2, B + 0.016, -0.09], [-0.236, B + 0.026, -0.03]], 0.003, mats.blackCable, 30, 6));
+  g.add(box(0.008, 0.008, 0.014, mats.aluDark, 0.1, B + 0.008, -0.2, { rotY: 0.5 }));
+  g.add(box(0.008, 0.008, 0.014, mats.aluDark, -0.13, B + 0.008, -0.17, { rotY: -0.5 }));
+
   g.add(nameplate(mats, renderer, code, "PROCESSAMENTO"));
 
   let index = 0;
+  const partLed = partSensor.children[1];
+  const homeLed = homeSensor.children[1];
   const ctl = {
     apply(action, p) {
       if (action !== "rotate") return;
-      table.rotation.y = -index * (Math.PI / 2) - easeInOut(p) * (Math.PI / 2);
+      const rot = clamp01((p - 0.38) / 0.62);
+      table.rotation.y = -index * (Math.PI / 2) - easeInOut(rot) * (Math.PI / 2);
+
+      const q = clamp01(p / 0.38);
+      const k = q < 0.45 ? easeInOut(q / 0.45) : q < 0.6 ? 1 : 1 - easeInOut((q - 0.6) / 0.4);
+      drill.setExtension(k * DRILL_TRAVEL);
+      drillHead.position.y = DRILL_REST_Y - k * DRILL_TRAVEL;
+      spindle.rotation.y = k * 16;
+      spindleLed.material = k > 0.03 ? mats.ledBlue : mats.ledOff;
+
+      const rotating = rot > 0.001 && rot < 0.999;
+      homeLed.material = !rotating && index % 4 === 0 ? mats.ledGreen : mats.ledOff;
+      partLed.material = !rotating && index % 2 === 0 ? mats.ledGreen : mats.ledOff;
     },
     commit(action) {
-      if (action === "rotate") index++;
+      if (action !== "rotate") return;
+      index++;
+      homeLed.material = index % 4 === 0 ? mats.ledGreen : mats.ledOff;
+      partLed.material = index % 2 === 0 ? mats.ledGreen : mats.ledOff;
     },
     reset() {
       index = 0;
       table.rotation.y = 0;
+      drill.setExtension(0);
+      drillHead.position.y = DRILL_REST_Y;
+      spindle.rotation.y = 0;
+      spindleLed.material = mats.ledOff;
+      homeLed.material = mats.ledGreen;
+      partLed.material = mats.ledGreen;
     },
   };
 
@@ -1663,6 +1846,11 @@ function buildConveyorStation(mats, renderer, code) {
   const isSort = (action) => Object.prototype.hasOwnProperty.call(SORT_TYPE, action);
   // reach of the paddle around the ramp centre: piece radius + half paddle depth
   const SORT_WINDOW = 0.06;
+  const SORT_ALIGN = 0.012;
+  // belt catch-up is speed limited so a piece found late in the block never snaps
+  const SORT_CATCH_SPEED = 0.5; // m/s
+  const SORT_BLOCK_SECONDS = 3.0; // duration of the sort blocks in blocklab
+  const BELT_BLOCK_SECONDS = 3.4; // duration of the belt block in blocklab
 
   const setHmi = (h) => {
     hmiRef = h;
@@ -1742,8 +1930,7 @@ function buildConveyorStation(mats, renderer, code) {
     hmiRef?.draw(`ALIMENTANDO · ${TYPE_LABEL[type]}`, "running");
   }
 
-  function advanceTransfer(delta) {
-    const travel = Math.abs(delta);
+  function advanceFeeder(travel) {
     if (!travel) return;
     const seconds = travel / 0.25;
     magazineDrops = magazineDrops.filter((drop) => {
@@ -1825,7 +2012,6 @@ function buildConveyorStation(mats, renderer, code) {
         p.mesh.position.z = p.z;
       }
     }
-    advanceTransfer(delta);
     if (sinceFeed >= FEED_GAP) feed();
     updateSensor();
     tex.offset.y = -(beltOffset / 0.14) % 1;
@@ -1875,23 +2061,13 @@ function buildConveyorStation(mats, renderer, code) {
 
   function beginSort(action) {
     const type = SORT_TYPE[action];
-    const target = findSortTarget(type);
-    sort = {
-      action,
-      type,
-      target,
-      gap: target ? target.z - RAMP[type].z : 0,
-      lockP: 0,
-      moved: 0,
-      movedAtLock: 0,
-      lastP: 0,
-    };
+    sort = { action, type, target: findSortTarget(type), alignP: null, lastP: 0, lastMoveP: 0 };
   }
 
   function endSort() {
     if (!sort) return;
     const { target, type } = sort;
-    if (target && target.mesh.userData.inUse && Math.abs(target.z - RAMP[type].z) < 0.012) {
+    if (target && target.mesh.userData.inUse && Math.abs(target.z - RAMP[type].z) < SORT_ALIGN) {
       divert(target, type);
     }
     sort = null;
@@ -1900,34 +2076,46 @@ function buildConveyorStation(mats, renderer, code) {
   function applySort(action, p) {
     if (!sort || sort.action !== action) beginSort(action);
     const zRamp = RAMP[sort.type].z;
-    const ap = Math.min(p, 0.68);
+    const ap = Math.min(p, 0.92);
+    const moveDp = Math.max(0, ap - sort.lastMoveP);
+    const maxStep = SORT_CATCH_SPEED * SORT_BLOCK_SECONDS * moveDp;
+    let moved = 0;
 
     if (!sort.target) {
       // search at a steady pace; pieces fed during the block are acquired on the fly
-      const step = (0.45 * Math.max(0, ap - sort.lastP)) / 0.68;
+      const step = Math.min((0.45 * moveDp) / 0.68, maxStep);
       if (step > 0) {
-        sort.moved += step;
+        moved = step;
         moveBelt(step);
       }
-      const found = findSortTarget(sort.type);
-      if (found) {
-        sort.target = found;
-        sort.gap = found.z - zRamp;
-        sort.lockP = ap;
-        sort.movedAtLock = sort.moved;
-      }
+      sort.target = findSortTarget(sort.type);
     } else {
-      const span = Math.max(1e-3, 0.68 - sort.lockP);
-      const q = easeInOut(clamp01((ap - sort.lockP) / span));
-      const delta = sort.gap * q - (sort.moved - sort.movedAtLock);
-      if (Math.abs(delta) > 1e-6) {
-        sort.moved += delta;
-        moveBelt(delta);
+      // bring the piece to the ramp at a bounded speed: a piece only found near the
+      // end of the block no longer teleports the whole belt in a couple of frames
+      const remaining = sort.target.z - zRamp;
+      if (Math.abs(remaining) > 0.0005) {
+        const step = Math.max(-maxStep, Math.min(maxStep, remaining));
+        if (step !== 0) {
+          moved = step;
+          moveBelt(step);
+        }
+      }
+      if (sort.alignP === null && Math.abs(sort.target.z - zRamp) < SORT_ALIGN) {
+        sort.alignP = Math.max(0.68, p);
       }
     }
-    sort.lastP = ap;
+    sort.lastMoveP = ap;
+    const dp = Math.max(0, p - sort.lastP);
+    sort.lastP = p;
+    // the feeder keeps its own pace; stalling it with the belt made every next piece
+    // arrive at the very end of its block
+    advanceFeeder(Math.max(Math.abs(moved), 0.25 * dp * SORT_BLOCK_SECONDS));
 
-    const pushP = clamp01((p - 0.68) / 0.32);
+    const target = sort.target;
+    const aligned = !!target && Math.abs(target.z - zRamp) < SORT_ALIGN;
+    // the paddle only strokes once the puck sits under it
+    const pushStart = aligned ? Math.min(sort.alignP ?? 1, 0.92) : 1.01;
+    const pushP = pushStart < 1 ? clamp01((p - pushStart) / Math.max(0.08, 1 - pushStart)) : 0;
     const k =
       pushP < 0.28
         ? easeInOut(pushP / 0.28)
@@ -1938,7 +2126,6 @@ function buildConveyorStation(mats, renderer, code) {
     rig.piston.setExtension(k);
     rig.paddle.position.x = 0.124 - k * 0.12;
 
-    const target = sort.target;
     if (target) {
       const slide = clamp01((pushP - 0.36) / 0.36);
       if (slide > 0) {
@@ -2003,11 +2190,12 @@ function buildConveyorStation(mats, renderer, code) {
         }
       }
       if (action === "belt") {
-        if (!beltStep) beltStep = { action: "belt", last: 0 };
-        const target = p * 0.5;
-        const delta = target - beltStep.last;
-        beltStep.last = target;
+        if (!beltStep) beltStep = { last: 0 };
+        const dp = Math.max(0, p - beltStep.last);
+        const delta = dp * 0.5;
+        beltStep.last = p;
         if (delta > 0) moveBelt(delta);
+        advanceFeeder(Math.max(delta, 0.25 * dp * BELT_BLOCK_SECONDS));
       } else if (isSort(action)) {
         applySort(action, p);
       }
@@ -2200,9 +2388,9 @@ const INFO = {
   processing: {
     name: "Estação de Processamento",
     type: "Eletropneumática",
-    desc: "Mesa rotativa indexada em quatro posições. O atuador gira a mesa em 90° a cada ciclo, permitindo usinar ou inspecionar a peça em pontos distintos.",
-    tech: ["Atuador rotativo", "Mesa indexada 4 posições", "Sensores de fim de curso"],
-    tip: "A mesa gira 90° a cada comando, levando as peças apoiadas nos dispositivos para a próxima posição. A cortina de luz protege o acesso.",
+    desc: "Mesa rotativa indexada em quatro dispositivos com cabeçote pneumático de usinagem, sensor de peça e atuador rotativo com sensor de origem. A cada ciclo o cabeçote processa a peça na posição de trabalho e a mesa gira 90°.",
+    tech: ["Atuador rotativo", "Mesa indexada 4 posições", "Cabeçote de usinagem pneumático", "Sensor de peça", "Sensor de origem"],
+    tip: "O cabeçote desce sobre a peça, o sensor confirma a presença e a mesa gira 90° a cada comando, levando as peças ao próximo dispositivo. A cortina de luz protege o acesso.",
   },
   assembly: {
     name: "Estação de Montagem",

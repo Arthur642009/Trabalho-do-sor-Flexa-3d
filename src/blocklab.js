@@ -22,7 +22,7 @@ const BLOCKS = {
     hint: "mesa indexada",
     dur: 2.6,
     tone: "blue",
-    tip: "O atuador rotativo gira a mesa em 90° por ciclo, levando a peça à próxima posição de trabalho. Cada comando avança um quarto de volta.",
+    tip: "O cabeçote de usinagem desce sobre a peça e o atuador rotativo gira a mesa em 90° por ciclo, levando a peça à próxima posição de trabalho. Cada comando avança um quarto de volta.",
   },
   assemble: {
     label: "Montar conjunto",

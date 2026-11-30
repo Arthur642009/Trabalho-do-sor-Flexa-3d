@@ -4,7 +4,7 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 
 import { createMaterials } from "./materials.js";
-import { buildRoom } from "./room.js";
+import { buildRoom, ROOM } from "./room.js";
 import { buildLines } from "./stations.js";
 import { buildProps, ChairPhysics } from "./props.js";
 import { buildRobot } from "./robot.js";
@@ -15,6 +15,25 @@ import { createBlockLab } from "./blocklab.js";
 import { easeInOut } from "./utils.js";
 import "./devstudio.css";
 import "./blocklab.css";
+
+/* intro screen: dismiss to reveal the lab (the loader stays behind until the scene is ready) */
+const intro = document.getElementById("intro");
+const introStart = document.getElementById("intro-start");
+if (intro && introStart) {
+  const closeIntro = () => {
+    if (intro.classList.contains("is-done")) return;
+    intro.classList.add("is-done");
+    intro.setAttribute("aria-hidden", "true");
+    setTimeout(() => intro.remove(), 650);
+  };
+  introStart.addEventListener("click", closeIntro);
+  introStart.focus({ preventScroll: true });
+  window.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || !intro.isConnected) return;
+    e.preventDefault();
+    closeIntro();
+  });
+}
 
 /* ------------------------------------------------------------------ */
 /* renderer / scene                                                    */
@@ -639,6 +658,10 @@ const VIEWS = {
 };
 
 let tween = null;
+let roofTarget = true;
+// camera presets that fly between the floor and the plan view cross the ceiling layer;
+// keep the roof hidden until the camera is comfortably below the trusses
+const ROOF_HIDE_Y = ROOM.h - 1.6;
 
 function setView(name, posOverride, targetOverride) {
   if (vr.active) return;
@@ -657,7 +680,8 @@ function setView(name, posOverride, targetOverride) {
     b.classList.toggle("is-active", name !== null && b.dataset.view === name);
   });
 
-  room.setRoofVisible(!(view && view.hideRoof));
+  roofTarget = !(view && view.hideRoof);
+  room.setRoofVisible(roofTarget && camera.position.y < ROOF_HIDE_Y);
   tween = {
     p0: camera.position.clone(),
     t0: controls.target.clone(),
@@ -1391,6 +1415,9 @@ function animate() {
     walk.update(dt);
     updateAim(dt);
     if (!walk.active && !sit && !tween) controls.update();
+    // never render the closed roof from above or while crossing it mid-flight:
+    // preset transitions clipped through the ceiling slab and the trusses
+    room.setRoofVisible(roofTarget && camera.position.y < ROOF_HIDE_Y);
   }
 
   const physicsPlayer = vr.active

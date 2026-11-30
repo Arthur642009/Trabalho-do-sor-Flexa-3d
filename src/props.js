@@ -13,13 +13,17 @@ function desk(mats, length = 4, depth = 0.75, height = 0.74) {
   g.add(top);
 
   const legMat = mats.aluDark;
+  const legH = height - 0.02;
   const bays = Math.max(1, Math.round(length / 1.7));
   for (let i = 0; i <= bays; i++) {
     const z = -length / 2 + 0.12 + (i * (length - 0.24)) / bays;
     for (const sx of [-1, 1]) {
-      g.add(box(0.05, height - 0.04, 0.05, legMat, sx * (depth / 2 - 0.08), (height - 0.04) / 2, z));
+      g.add(box(0.05, legH, 0.05, legMat, sx * (depth / 2 - 0.08), legH / 2, z));
     }
     g.add(box(depth - 0.1, 0.04, 0.05, legMat, 0, 0.12, z));
+  }
+  for (const sx of [-1, 1]) {
+    g.add(box(0.045, 0.06, length - 0.1, legMat, sx * (depth / 2 - 0.09), height - 0.05, 0));
   }
   // cable tray
   g.add(box(0.16, 0.04, length - 0.3, mats.aluDark, 0.12, height - 0.09, 0));
@@ -31,7 +35,8 @@ const chairHitMaterial = new THREE.MeshBasicMaterial({ visible: false });
 
 function monitor(mats, w = 0.55, h = 0.33) {
   const g = new THREE.Group();
-  const cy = h / 2 + 0.28;
+  const standH = 0.14;
+  const cy = h / 2 + standH;
 
   const housing = new THREE.Mesh(
     new RoundedBoxGeometry(w + 0.018, h + 0.018, 0.026, 3, 0.006),
@@ -54,12 +59,12 @@ function monitor(mats, w = 0.55, h = 0.33) {
   );
   backHousing.position.set(0, cy, -0.035);
 
-  const neck = box(0.055, 0.27, 0.045, mats.monitorBlack, 0, 0.135, -0.035);
+  const neck = box(0.075, standH + 0.02, 0.055, mats.monitorBlack, 0, (standH + 0.02) / 2, -0.02);
   const base = new THREE.Mesh(
-    new RoundedBoxGeometry(0.3, 0.016, 0.21, 2, 0.006),
+    new RoundedBoxGeometry(0.38, 0.024, 0.2, 3, 0.008),
     mats.monitorBlack
   );
-  base.position.set(0, 0.008, -0.02);
+  base.position.set(0, 0.012, -0.005);
 
   g.add(housing, screen, hit, backHousing, neck, base);
   return g;
@@ -513,13 +518,13 @@ export function buildProps(mats) {
     mon.userData.seat = {
       stand: new THREE.Vector3(5.08, 1.58, z),
       eye: new THREE.Vector3(5.58, 1.16, z),
-      look: new THREE.Vector3(6.32, 1.19, z),
+      look: new THREE.Vector3(6.32, 1.07, z),
     };
     group.add(mon);
     monitors.push(mon);
 
     const kb = keyboard(mats);
-    kb.position.set(6.12, 0.768, z);
+    kb.position.set(6.12, 0.76, z);
     // spacebar must face the operator (chair side), not the monitor
     kb.rotation.y = -Math.PI / 2;
     group.add(kb);
@@ -559,18 +564,18 @@ export function buildProps(mats) {
     mon.userData.seat = {
       stand: new THREE.Vector3(-5.55, 1.58, z),
       eye: new THREE.Vector3(-6.08, 1.16, z),
-      look: new THREE.Vector3(-6.62, 1.19, z),
+      look: new THREE.Vector3(-6.62, 1.07, z),
     };
     group.add(mon);
     monitors.push(mon);
 
     const kb = keyboard(mats);
-    kb.position.set(-6.47, 0.768, z);
+    kb.position.set(-6.44, 0.76, z);
     kb.rotation.y = Math.PI / 2;
     group.add(kb);
 
     const ms = mouseProp(mats);
-    ms.position.set(-6.45, 0.76, z + 0.29);
+    ms.position.set(-6.42, 0.76, z - 0.29);
     ms.rotation.y = -Math.PI / 2;
     group.add(ms);
 
