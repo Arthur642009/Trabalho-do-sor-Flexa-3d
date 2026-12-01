@@ -12,9 +12,11 @@ import { createVR } from "./vr.js";
 import { createWalk } from "./walk.js";
 import { createDevStudio } from "./devstudio.js";
 import { createBlockLab } from "./blocklab.js";
+import { createRpg } from "./rpg.js";
 import { easeInOut } from "./utils.js";
 import "./devstudio.css";
 import "./blocklab.css";
+import "./rpg.css";
 
 /* intro screen: dismiss to reveal the lab (the loader stays behind until the scene is ready) */
 const intro = document.getElementById("intro");
@@ -120,10 +122,17 @@ resizeScene();
 /* ------------------------------------------------------------------ */
 
 const mats = createMaterials(renderer);
+let rpgResumeWalk = false;
+const rpg = createRpg({
+  onClose: () => {
+    if (rpgResumeWalk) setTimeout(startWalkHere, 140);
+    rpgResumeWalk = false;
+  },
+});
 const room = buildRoom(scene, mats);
 const lines = buildLines(mats, renderer);
 scene.add(lines.root);
-const props = buildProps(mats);
+const props = buildProps(mats, { rpgScreens: rpg.screens });
 scene.add(props.group);
 const chairPhysics = new ChairPhysics(props.chairs);
 const robot = buildRobot(scene, mats, renderer);
@@ -164,6 +173,8 @@ for (const mon of props.monitors) {
 const chairHits = props.chairs.map((chair) => chair.userData.hit);
 const hitToChair = new Map(chairHits.map((hit) => [hit, hit.userData.chair]));
 
+const rpgHits = props.rpgScreens.map((entry) => entry.hit).filter(Boolean);
+
 const hmiHits = [];
 const hmiToStation = new Map();
 for (const s of lines.stations) {
@@ -185,11 +196,17 @@ function pickInteractable(clientX, clientY) {
   raycaster.setFromCamera(pointer, camera);
   const hmi = raycaster.intersectObjects(hmiHits, false)[0];
   const dev = raycaster.intersectObjects(devScreens, false)[0];
-  if (hmi && (!dev || hmi.distance <= dev.distance)) {
-    return { type: "hmi", station: hmiToStation.get(hmi.object) || null };
+  const rpgHit = raycaster.intersectObjects(rpgHits, false)[0];
+  let best = null;
+  if (hmi) best = { type: "hmi", station: hmiToStation.get(hmi.object) || null, d: hmi.distance };
+  if (dev && (!best || dev.distance < best.d)) {
+    best = { type: "dev", monitor: dev.object.parent, d: dev.distance };
   }
-  if (dev) return { type: "dev", monitor: dev.object.parent };
-  return null;
+  if (rpgHit && (!best || rpgHit.distance < best.d)) {
+    best = { type: "rpg", d: rpgHit.distance };
+  }
+  if (!best) return null;
+  return { type: best.type, station: best.station, monitor: best.monitor };
 }
 
 function pickChair(clientX, clientY) {
@@ -221,6 +238,22 @@ function openStudio() {
   }
   tween = null;
   studio.open();
+}
+
+function openRpg() {
+  if (rpg.isOpen() || vr.active) return;
+  closePanel();
+  closeProgramPanel();
+  studio.close();
+  blockLab.close();
+  if (sit) cancelSit(false);
+  rpgResumeWalk = walk.active;
+  if (walk.active) {
+    walk.stop();
+    syncWalkButton();
+  }
+  tween = null;
+  rpg.open();
 }
 
 /* ------------------------------------------------------------------ */
@@ -455,6 +488,10 @@ renderer.domElement.addEventListener("pointerup", (ev) => {
   const moved = Math.hypot(ev.clientX - down.x, ev.clientY - down.y);
   if (moved > 7 || performance.now() - down.t > 700) return;
   const target = pickInteractable(ev.clientX, ev.clientY);
+  if (target && target.type === "rpg") {
+    openRpg();
+    return;
+  }
   if (target && target.type === "hmi") {
     if (target.station?.isRobot) openProgramPanel();
     else openBlockLab(target.station);
@@ -492,9 +529,11 @@ renderer.domElement.addEventListener("pointermove", (ev) => {
         : "Programar bancada em blocos"
       : target?.type === "dev"
         ? "Abrir Dev Lab — atividades de programação"
-        : chairHit
-          ? "Clique para empurrar a cadeira"
-          : "";
+        : target?.type === "rpg"
+          ? "Jogar RPG do Código — A Vila dos Bugs"
+          : chairHit
+            ? "Clique para empurrar a cadeira"
+            : "";
 });
 
 document.getElementById("panel-close").addEventListener("click", closePanel);
@@ -514,6 +553,7 @@ function pickAtCenter(maxHmi, maxEntry, maxDev = 4.5, maxChair = 3.2) {
   raycaster.setFromCamera(CENTER, camera);
   const hmi = raycaster.intersectObjects(hmiHits, false)[0];
   const dev = raycaster.intersectObjects(devScreens, false)[0];
+  const rpgHit = raycaster.intersectObjects(rpgHits, false)[0];
   const hit = raycaster.intersectObjects(hitboxes, false)[0];
   const chairHit = raycaster.intersectObjects(chairHits, false)[0];
   const hits = [];
@@ -522,6 +562,9 @@ function pickAtCenter(maxHmi, maxEntry, maxDev = 4.5, maxChair = 3.2) {
   }
   if (dev && dev.distance <= maxDev) {
     hits.push({ type: "dev", monitor: dev.object.parent, d: dev.distance });
+  }
+  if (rpgHit && rpgHit.distance <= maxDev) {
+    hits.push({ type: "rpg", d: rpgHit.distance });
   }
   if (hit && hit.distance <= maxEntry) {
     hits.push({ type: "entry", entry: hitToEntry.get(hit.object) || null, d: hit.distance });
@@ -547,6 +590,8 @@ function inspectCenter(ev) {
       openHmi(aim.station);
     } else if (aim?.type === "dev") {
       beginSit(aim.monitor);
+    } else if (aim?.type === "rpg") {
+      openRpg();
     } else if (aim?.type === "chair" && aim.chair) {
       chairPhysics.pushFromCamera(aim.chair, camera.position);
     } else if (aim?.type === "entry" && aim.entry) {
@@ -567,6 +612,10 @@ function inspectCenter(ev) {
       beginSit(target.monitor);
       return;
     }
+    if (target?.type === "rpg") {
+      openRpg();
+      return;
+    }
     const chairHit = pickChair(ev.clientX, ev.clientY);
     if (chairHit?.chair) {
       chairPhysics.pushFromCamera(chairHit.chair, camera.position, 1.65, chairHit.point);
@@ -582,6 +631,8 @@ function inspectCenter(ev) {
     openHmi(aim.station);
   } else if (aim?.type === "dev") {
     beginSit(aim.monitor);
+  } else if (aim?.type === "rpg") {
+    openRpg();
   } else if (aim?.type === "chair" && aim.chair) {
     chairPhysics.pushFromCamera(aim.chair, camera.position);
   } else if (aim?.type === "entry" && aim.entry) {
@@ -611,6 +662,9 @@ function updateAim(dt) {
   } else if (aim?.type === "dev") {
     crosshair.classList.add("is-target");
     crosshairHint.textContent = walk.isTouch() ? "Interagir · abrir Dev Lab" : "E · abrir Dev Lab";
+  } else if (aim?.type === "rpg") {
+    crosshair.classList.add("is-target");
+    crosshairHint.textContent = walk.isTouch() ? "Interagir · jogar RPG do Código" : "E · jogar RPG do Código";
   } else if (aim?.type === "chair" && aim.chair) {
     crosshair.classList.add("is-target");
     crosshairHint.textContent = walk.isTouch() ? "Interagir · empurrar" : "E · empurrar cadeira";
@@ -810,6 +864,7 @@ vr.onChange((on) => {
     closeProgramPanel();
     studio.close();
     blockLab.close();
+    rpg.close();
     if (walk.active) {
       walk.stop();
       syncWalkButton();
@@ -1387,6 +1442,7 @@ function animate() {
   }
 
   blockLab.update(dt);
+  rpg.update(dt);
 
   if (isProgramOpen()) {
     tipTimer += dt;
@@ -1493,6 +1549,8 @@ if (import.meta.env.DEV) {
     beginSit,
     blockLab,
     openBlockLab,
+    rpg,
+    openRpg,
     hmiHits,
     get sitting() {
       return !!sit;

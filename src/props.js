@@ -33,7 +33,9 @@ function desk(mats, length = 4, depth = 0.75, height = 0.74) {
 const screenHitMaterial = new THREE.MeshBasicMaterial({ visible: false });
 const chairHitMaterial = new THREE.MeshBasicMaterial({ visible: false });
 
-function monitor(mats, w = 0.55, h = 0.33) {
+function monitor(mats, opts = {}) {
+  const w = opts.w ?? 0.55;
+  const h = opts.h ?? 0.33;
   const g = new THREE.Group();
   const standH = 0.14;
   const cy = h / 2 + standH;
@@ -44,14 +46,17 @@ function monitor(mats, w = 0.55, h = 0.33) {
   );
   housing.position.set(0, cy, 0);
 
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.016, h - 0.026), mats.screen);
+  const screen = new THREE.Mesh(
+    new THREE.PlaneGeometry(w - 0.016, h - 0.026),
+    opts.screenMat || mats.screen
+  );
   screen.position.set(0, cy, 0.0135);
 
   // larger, invisible click target so the screen is easy to hit from a distance
   const hit = new THREE.Mesh(new THREE.PlaneGeometry(w + 0.16, h + 0.14), screenHitMaterial);
   hit.position.set(0, cy, 0.02);
   hit.visible = false;
-  hit.userData.devScreen = true;
+  hit.userData[opts.hitFlag || "devScreen"] = true;
 
   const backHousing = new THREE.Mesh(
     new RoundedBoxGeometry(w * 0.9, h * 0.86, 0.05, 2, 0.012),
@@ -67,6 +72,8 @@ function monitor(mats, w = 0.55, h = 0.33) {
   base.position.set(0, 0.012, -0.005);
 
   g.add(housing, screen, hit, backHousing, neck, base);
+  g.userData.screen = screen;
+  g.userData.hit = hit;
   return g;
 }
 
@@ -498,7 +505,7 @@ function pcTower(mats) {
 /* scene props                                                         */
 /* ------------------------------------------------------------------ */
 
-export function buildProps(mats) {
+export function buildProps(mats, options = {}) {
   const group = new THREE.Group();
   group.name = "props";
   const monitors = [];
@@ -587,28 +594,52 @@ export function buildProps(mats) {
     chairs.push(chair);
   }
 
-  /* ---- pallets ---- */
-  const pallet = new THREE.Group();
-  pallet.position.set(-6.7, 0, 7.9);
-  for (let i = 0; i < 3; i++) {
-    pallet.add(box(1.1, 0.02, 0.12, mats.cardboard, 0, 0.08 + i * 0.14, -0.4 + i * 0.4 - 0.4));
-  }
-  pallet.add(box(1.15, 0.02, 1.0, mats.cardboard, 0, 0.03, 0));
-  for (let i = 0; i < 4; i++) {
-    pallet.add(box(0.09, 0.06, 1.0, mats.graphite, -0.45 + i * 0.3, 0.0, 0));
-  }
-  for (let i = 0; i < 3; i++) {
-    const crate = box(0.5, 0.34, 0.44, mats.cardboard, (i % 2) * 0.52 - 0.26, 0.22 + Math.floor(i / 2) * 0.36, (i % 2) * 0.1);
-    pallet.add(crate);
-  }
-  group.add(pallet);
+  /* ---- teacher desk in the left corner ---- */
+  const teacherDesk = desk(mats, 2.0, 0.8, 0.74);
+  teacherDesk.position.set(-6.8, 0, 9.3);
+  group.add(teacherDesk);
 
-  const cabinet = new THREE.Group();
-  cabinet.position.set(-7.35, 0, 10.4);
-  cabinet.add(box(0.5, 1.9, 1.0, mats.offWhite, 0, 0.95, 0));
-  cabinet.add(box(0.01, 0.02, 0.44, mats.graphite, 0.255, 1.2, -0.24));
-  cabinet.add(box(0.01, 0.02, 0.44, mats.graphite, 0.255, 1.2, 0.24));
-  group.add(cabinet);
+  const rpgScreens = [];
+  const rpgTextures = options.rpgScreens || null;
+  [
+    { z: 9.0, key: "arena" },
+    { z: 9.62, key: "code" },
+  ].forEach(({ z, key }) => {
+    const texture = rpgTextures ? rpgTextures[key] : null;
+    const screenMat = texture
+      ? new THREE.MeshBasicMaterial({ map: texture, toneMapped: false })
+      : mats.screen;
+    const mon = monitor(mats, { w: 0.6, h: 0.36, screenMat, hitFlag: "rpgScreen" });
+    mon.position.set(-6.66, 0.76, z);
+    mon.rotation.y = Math.PI / 2;
+    mon.name = `teacher-monitor-${key}`;
+    group.add(mon);
+    rpgScreens.push({ hit: mon.userData.hit, monitor: mon, screen: mon.userData.screen, key });
+  });
+
+  const teacherKb = keyboard(mats);
+  teacherKb.position.set(-6.5, 0.76, 9.31);
+  teacherKb.rotation.y = Math.PI / 2;
+  group.add(teacherKb);
+
+  const teacherMouse = mouseProp(mats);
+  teacherMouse.position.set(-6.53, 0.76, 9.63);
+  teacherMouse.rotation.y = -Math.PI / 2;
+  group.add(teacherMouse);
+
+  const teacherTower = pcTower(mats);
+  teacherTower.position.set(-7.08, 0, 9.55);
+  group.add(teacherTower);
+
+  // nameplate on the front edge of the desk
+  group.add(box(0.03, 0.07, 0.34, mats.senaiRed, -6.385, 0.71, 9.3));
+
+  const teacherChair = officeChair(mats);
+  teacherChair.name = "teacher-chair";
+  teacherChair.position.set(-5.8, 0, 9.3);
+  teacherChair.rotation.y = -Math.PI / 2 + 0.06;
+  group.add(teacherChair);
+  chairs.push(teacherChair);
 
   /* ---- course display in the automation corner ---- */
   const display = new THREE.Group();
@@ -645,5 +676,5 @@ export function buildProps(mats) {
 
   addShadows(group, true, true);
 
-  return { group, monitors, chairs };
+  return { group, monitors, chairs, rpgScreens };
 }
