@@ -37,6 +37,12 @@
             <span class="dot"></span>
             <span id="status-text">Linha em produção</span>
           </div>
+          <button id="settings-btn" class="icon-btn glass" type="button" title="Gráficos e desempenho" aria-label="Abrir configurações de gráficos" aria-haspopup="dialog" aria-expanded="false" aria-controls="settings-modal">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+            </svg>
+          </button>
           <button id="ui-toggle" class="icon-btn glass" title="Ocultar interface (H)" aria-label="Ocultar interface">
             <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7">
               <path d="M3 12h18M3 6h18M3 18h18" />
@@ -44,6 +50,62 @@
           </button>
         </div>
       </header>
+
+        <aside id="settings-modal" class="settings-modal glass" role="dialog" aria-modal="false" aria-hidden="true" aria-labelledby="settings-title">
+          <header class="set-head">
+            <div>
+              <div class="panel-kicker">Desempenho</div>
+              <h2 id="settings-title">Gráficos</h2>
+            </div>
+            <button id="settings-close" class="panel-close" aria-label="Fechar configurações">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+          </header>
+          <p class="set-intro">Ajuste conforme o aparelho. A escolha fica salva neste navegador.</p>
+
+          <div class="set-field">
+            <span class="set-label">Qualidade</span>
+            <div class="seg" data-setting="quality">
+              <button type="button" data-value="low">Baixa</button>
+              <button type="button" data-value="medium">Média</button>
+              <button type="button" data-value="high">Alta</button>
+            </div>
+            <p id="quality-note" class="set-note"></p>
+          </div>
+
+          <div class="set-field">
+            <span class="set-label">Resolução</span>
+            <div class="seg" data-setting="resolution">
+              <button type="button" data-value="auto">Auto</button>
+              <button type="button" data-value="0.5">50%</button>
+              <button type="button" data-value="0.75">75%</button>
+              <button type="button" data-value="1">100%</button>
+            </div>
+          </div>
+
+          <div class="set-field set-row">
+            <span class="set-label">Sombras</span>
+            <label class="switch">
+              <input type="checkbox" id="set-shadows" />
+              <span class="track"><i></i></span>
+            </label>
+          </div>
+
+          <div class="set-field">
+            <span class="set-label">Limite de quadros</span>
+            <div class="seg" data-setting="fps">
+              <button type="button" data-value="0">Livre</button>
+              <button type="button" data-value="30">30</button>
+              <button type="button" data-value="60">60</button>
+            </div>
+          </div>
+
+          <footer class="set-foot">
+            <span>Ativo: <strong id="quality-value">Média</strong> · <strong id="resolution-value">Auto</strong> · <strong id="fps-value">Livre</strong></span>
+          </footer>
+        </aside>
 
       <aside id="toolbar" class="toolbar glass">
         <div class="group">

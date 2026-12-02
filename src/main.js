@@ -7,6 +7,7 @@ import { createMaterials } from "./materials.js";
 import { buildRoom, ROOM } from "./room.js";
 import { buildLines } from "./stations.js";
 import { buildProps, ChairPhysics } from "./props.js";
+import { createLessonTexture } from "./lesson.js";
 import { buildRobot } from "./robot.js";
 import { createVR } from "./vr.js";
 import { createWalk } from "./walk.js";
@@ -42,12 +43,50 @@ if (intro && introStart) {
 /* ------------------------------------------------------------------ */
 
 const canvas = document.getElementById("scene");
+
+/* ---- graphics settings (persisted per browser) ---- */
+const GRAPHICS_KEY = "senai.graphics.v1";
+const QUALITY_PRESETS = {
+  low: { scale: 0.6, shadows: false, shadowSize: 512, label: "Baixa" },
+  medium: { scale: 0.85, shadows: true, shadowSize: 1024, label: "Média" },
+  high: { scale: 1, shadows: true, shadowSize: 2048, label: "Alta" },
+};
+function defaultGraphics() {
+  const mem = Number(navigator.deviceMemory) || 8;
+  const cores = Number(navigator.hardwareConcurrency) || 8;
+  const weak = mem <= 4 || cores <= 4;
+  return { quality: weak ? "low" : "medium", resolution: "auto", shadows: !weak, fps: 0 };
+}
+const graphics = (() => {
+  try {
+    const raw = JSON.parse(localStorage.getItem(GRAPHICS_KEY) || "null");
+    if (raw && QUALITY_PRESETS[raw.quality]) {
+      return {
+        quality: raw.quality,
+        resolution: ["auto", "0.5", "0.75", "1"].includes(raw.resolution) ? raw.resolution : "auto",
+        shadows: raw.shadows !== false,
+        fps: [0, 30, 60].includes(raw.fps) ? raw.fps : 0,
+      };
+    }
+  } catch {
+    /* ignore corrupted prefs */
+  }
+  return defaultGraphics();
+})();
+function saveGraphics() {
+  try {
+    localStorage.setItem(GRAPHICS_KEY, JSON.stringify(graphics));
+  } catch {
+    /* storage may be unavailable */
+  }
+}
+
 const renderer = new THREE.WebGLRenderer({
   canvas,
   antialias: true,
   powerPreference: "high-performance",
 });
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = graphics.shadows;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.08;
@@ -105,7 +144,9 @@ function resizeScene() {
   const { width, height, offsetLeft, offsetTop } = viewportSize();
   const aspect = width / height;
   const pixelLimit = width < 700 ? 1.25 : aspect < 1 ? 1.5 : 1.75;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, pixelLimit));
+  const preset = QUALITY_PRESETS[graphics.quality];
+  const mult = graphics.resolution === "auto" ? preset.scale : parseFloat(graphics.resolution);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, pixelLimit) * mult);
   renderer.setSize(width, height, false);
   labelRenderer.setSize(width, height);
   labelRenderer.domElement.style.left = `${offsetLeft}px`;
@@ -129,10 +170,11 @@ const rpg = createRpg({
     rpgResumeWalk = false;
   },
 });
-const room = buildRoom(scene, mats);
+const lessonTexture = createLessonTexture();
+const room = buildRoom(scene, mats, { projectorScreen: lessonTexture });
 const lines = buildLines(mats, renderer);
 scene.add(lines.root);
-const props = buildProps(mats, { rpgScreens: rpg.screens });
+const props = buildProps(mats, { rpgScreens: rpg.screens, lessonScreen: lessonTexture });
 scene.add(props.group);
 const chairPhysics = new ChairPhysics(props.chairs);
 const robot = buildRobot(scene, mats, renderer);
@@ -789,6 +831,107 @@ document.getElementById("toggle-lights").addEventListener("change", (ev) => {
   room.setLights(ev.target.checked);
 });
 
+/* ---- settings menu: graphics quality / resolution / shadows / fps ---- */
+const settingsModal = document.getElementById("settings-modal");
+const settingsBtn = document.getElementById("settings-btn");
+const QUALITY_NOTES = {
+  low: "Sem sombras e resolução reduzida — ideal para aparelhos mais simples.",
+  medium: "Sombras suaves e resolução equilibrada.",
+  high: "Sombras detalhadas e resolução máxima — para máquinas potentes.",
+};
+
+function applyShadowQuality() {
+  renderer.shadowMap.enabled = graphics.shadows;
+  renderer.shadowMap.needsUpdate = true;
+  const size = QUALITY_PRESETS[graphics.quality].shadowSize;
+  scene.traverse((obj) => {
+    if (obj.isLight && obj.shadow) {
+      if (obj.shadow.mapSize.x !== size) {
+        obj.shadow.mapSize.set(size, size);
+        if (obj.shadow.map) {
+          obj.shadow.map.dispose();
+          obj.shadow.map = null;
+        }
+      }
+    }
+    if (obj.isMesh) {
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const mat of mats) if (mat) mat.needsUpdate = true;
+    }
+  });
+}
+
+function syncSettingsUI() {
+  for (const seg of settingsModal.querySelectorAll(".seg")) {
+    const key = seg.dataset.setting;
+    for (const btn of seg.children) {
+      btn.classList.toggle("is-active", btn.dataset.value === String(graphics[key]));
+    }
+  }
+  document.getElementById("quality-value").textContent = QUALITY_PRESETS[graphics.quality].label;
+  document.getElementById("resolution-value").textContent =
+    graphics.resolution === "auto" ? "Auto" : `${Math.round(parseFloat(graphics.resolution) * 100)}%`;
+  document.getElementById("fps-value").textContent = graphics.fps ? `${graphics.fps} fps` : "Livre";
+  document.getElementById("quality-note").textContent = QUALITY_NOTES[graphics.quality];
+  document.getElementById("set-shadows").checked = graphics.shadows;
+}
+
+function applyGraphicsSettings() {
+  resizeScene();
+  applyShadowQuality();
+  syncSettingsUI();
+  saveGraphics();
+}
+
+function setSettingsOpen(open) {
+  settingsModal.classList.toggle("is-open", open);
+  settingsModal.setAttribute("aria-hidden", String(!open));
+  settingsBtn.classList.toggle("is-active", open);
+  settingsBtn.setAttribute("aria-expanded", String(open));
+}
+
+settingsBtn.addEventListener("click", () => {
+  setSettingsOpen(!settingsModal.classList.contains("is-open"));
+});
+document.getElementById("settings-close").addEventListener("click", () => setSettingsOpen(false));
+document.addEventListener("pointerdown", (ev) => {
+  if (!settingsModal.classList.contains("is-open")) return;
+  if (settingsModal.contains(ev.target) || settingsBtn.contains(ev.target)) return;
+  setSettingsOpen(false);
+});
+document.addEventListener(
+  "keydown",
+  (ev) => {
+    if (ev.key !== "Escape" || !settingsModal.classList.contains("is-open")) return;
+    ev.stopPropagation();
+    setSettingsOpen(false);
+  },
+  true
+);
+
+settingsModal.addEventListener("click", (ev) => {
+  const btn = ev.target.closest("button[data-value]");
+  if (!btn) return;
+  const key = btn.parentElement.dataset.setting;
+  if (key === "fps") {
+    graphics.fps = Number(btn.dataset.value);
+  } else {
+    graphics[key] = btn.dataset.value;
+  }
+  if (key === "quality") graphics.shadows = QUALITY_PRESETS[graphics.quality].shadows;
+  applyGraphicsSettings();
+});
+
+document.getElementById("set-shadows").addEventListener("change", (ev) => {
+  graphics.shadows = ev.target.checked;
+  applyShadowQuality();
+  saveGraphics();
+  syncSettingsUI();
+});
+
+applyShadowQuality();
+syncSettingsUI();
+
 const uiToggle = document.getElementById("ui-toggle");
 function toggleUI() {
   document.body.classList.toggle("ui-hidden");
@@ -1431,6 +1574,8 @@ function updateLabels() {
   }
 }
 
+let frameAccum = 0;
+
 function animate() {
   const dt = Math.min(clock.getDelta(), 0.05);
 
@@ -1488,6 +1633,12 @@ function animate() {
     const pulse = Math.sin(t * 3.2);
     selectionMarker.scale.setScalar(1 + pulse * 0.03);
     selectionMarker.children[0].material.opacity = 0.45 + 0.18 * (0.5 + 0.5 * pulse);
+  }
+
+  if (graphics.fps > 0 && !vr.active) {
+    frameAccum += dt;
+    if (frameAccum < 1 / graphics.fps) return;
+    frameAccum = 0;
   }
 
   renderer.render(scene, camera);
@@ -1552,6 +1703,10 @@ if (import.meta.env.DEV) {
     rpg,
     openRpg,
     hmiHits,
+    graphics,
+    applyGraphicsSettings,
+    saveGraphics,
+    resizeScene,
     get sitting() {
       return !!sit;
     },

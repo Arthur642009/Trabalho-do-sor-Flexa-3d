@@ -595,35 +595,39 @@ export function buildProps(mats, options = {}) {
   }
 
   /* ---- teacher desk in the left corner ---- */
-  const teacherDesk = desk(mats, 2.0, 0.8, 0.74);
-  teacherDesk.position.set(-6.8, 0, 9.3);
+  const teacherDesk = desk(mats, 2.0, 0.95, 0.74);
+  teacherDesk.position.set(-6.72, 0, 9.3);
   group.add(teacherDesk);
 
   const rpgScreens = [];
   const rpgTextures = options.rpgScreens || null;
+  const lessonTexture = options.lessonScreen || null;
   [
-    { z: 9.0, key: "arena" },
-    { z: 9.62, key: "code" },
-  ].forEach(({ z, key }) => {
-    const texture = rpgTextures ? rpgTextures[key] : null;
-    const screenMat = texture
-      ? new THREE.MeshBasicMaterial({ map: texture, toneMapped: false })
-      : mats.screen;
+    { z: 8.95, key: "arena", tilt: -0.1 },
+    { z: 9.65, key: "code", tilt: 0.1 },
+  ].forEach(({ z, key, tilt }) => {
+    let screenMat = mats.screen;
+    if (key === "arena" && rpgTextures) {
+      screenMat = new THREE.MeshBasicMaterial({ map: rpgTextures.arena, toneMapped: false });
+    } else if (lessonTexture) {
+      screenMat = new THREE.MeshBasicMaterial({ map: lessonTexture, toneMapped: false });
+    }
     const mon = monitor(mats, { w: 0.6, h: 0.36, screenMat, hitFlag: "rpgScreen" });
-    mon.position.set(-6.66, 0.76, z);
-    mon.rotation.y = Math.PI / 2;
+    mon.position.set(-6.7, 0.76, z);
+    // slight toe-in so both screens angle toward the chair
+    mon.rotation.y = Math.PI / 2 + tilt;
     mon.name = `teacher-monitor-${key}`;
     group.add(mon);
     rpgScreens.push({ hit: mon.userData.hit, monitor: mon, screen: mon.userData.screen, key });
   });
 
   const teacherKb = keyboard(mats);
-  teacherKb.position.set(-6.5, 0.76, 9.31);
+  teacherKb.position.set(-6.47, 0.76, 9.3);
   teacherKb.rotation.y = Math.PI / 2;
   group.add(teacherKb);
 
   const teacherMouse = mouseProp(mats);
-  teacherMouse.position.set(-6.53, 0.76, 9.63);
+  teacherMouse.position.set(-6.44, 0.76, 8.95);
   teacherMouse.rotation.y = -Math.PI / 2;
   group.add(teacherMouse);
 
@@ -631,8 +635,9 @@ export function buildProps(mats, options = {}) {
   teacherTower.position.set(-7.08, 0, 9.55);
   group.add(teacherTower);
 
-  // nameplate on the front edge of the desk
-  group.add(box(0.03, 0.07, 0.34, mats.senaiRed, -6.385, 0.71, 9.3));
+  // small standing nameplate off to the side of the keyboard
+  group.add(box(0.08, 0.012, 0.2, mats.monitorBlack, -6.34, 0.766, 8.58));
+  group.add(box(0.014, 0.05, 0.18, mats.senaiRed, -6.34, 0.797, 8.58));
 
   const teacherChair = officeChair(mats);
   teacherChair.name = "teacher-chair";

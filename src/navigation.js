@@ -14,7 +14,7 @@ export const BLOCKERS = [
   { x1: -7.1, x2: -6.3, z1: 1.4, z2: 7.0 }, // mesa da parede esquerda
   { x1: -3.45, x2: -2.85, z1: -5.15, z2: -4.65 }, // controlador do robô
   { x1: -6.85, x2: -4.55, z1: -7.4, z2: -6.0 }, // quadro do Curso de Robótica
-  { x1: -7.25, x2: -6.42, z1: 8.26, z2: 10.34 }, // mesa do professor
+  { x1: -7.25, x2: -6.25, z1: 8.26, z2: 10.34 }, // mesa do professor
 ];
 
 export function isWalkable(x, z, radius = PLAYER_RADIUS) {

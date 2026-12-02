@@ -269,8 +269,75 @@ function buildSideWall(group, mats, sign) {
   group.add(fascia);
 }
 
+/* Rounded/bevelled box for projector shells and bracket plates. */
+function roundedBox(w, h, d, r, mat) {
+  const bev = Math.min(0.016, h / 4);
+  const hw = w / 2 - bev;
+  const hd = d / 2 - bev;
+  const rr = Math.min(r, hw - 0.002, hd - 0.002);
+  const shape = new THREE.Shape();
+  shape.moveTo(-hw + rr, -hd);
+  shape.lineTo(hw - rr, -hd);
+  shape.quadraticCurveTo(hw, -hd, hw, -hd + rr);
+  shape.lineTo(hw, hd - rr);
+  shape.quadraticCurveTo(hw, hd, hw - rr, hd);
+  shape.lineTo(-hw + rr, hd);
+  shape.quadraticCurveTo(-hw, hd, -hw, hd - rr);
+  shape.lineTo(-hw, -hd + rr);
+  shape.quadraticCurveTo(-hw, -hd, -hw + rr, -hd);
+  const depth = Math.max(0.004, h - bev * 2);
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth,
+    bevelEnabled: true,
+    bevelThickness: bev,
+    bevelSize: bev,
+    bevelSegments: 3,
+    curveSegments: 6,
+  });
+  geo.rotateX(-Math.PI / 2);
+  geo.translate(0, -depth / 2, 0);
+  return new THREE.Mesh(geo, mat);
+}
+
+let grilleMaterial = null;
+function getGrilleMaterial() {
+  if (!grilleMaterial) {
+    const c = document.createElement("canvas");
+    c.width = 128;
+    c.height = 64;
+    const x = c.getContext("2d");
+    x.fillStyle = "#dfe1e3";
+    x.fillRect(0, 0, 128, 64);
+    x.fillStyle = "#23272c";
+    for (let y = 7; y < 58; y += 9) x.fillRect(6, y, 116, 4);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    grilleMaterial = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.65, metalness: 0.15 });
+  }
+  return grilleMaterial;
+}
+
+let labelMaterial = null;
+function getLabelMaterial() {
+  if (!labelMaterial) {
+    const c = document.createElement("canvas");
+    c.width = 256;
+    c.height = 64;
+    const x = c.getContext("2d");
+    x.clearRect(0, 0, 256, 64);
+    x.fillStyle = "#242a32";
+    x.font = "700 42px Arial, sans-serif";
+    x.textBaseline = "middle";
+    x.fillText("EPSON", 6, 35);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    labelMaterial = new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false });
+  }
+  return labelMaterial;
+}
+
 /* 45° corner walls: brick with a tall window onto the corridor. */
-function buildChamferWall(group, mats, sx, sz) {
+function buildChamferWall(group, mats, sx, sz, withWindow = true, screenTexture = null) {
   const p1 = [sx * 8, sz * 11];
   const p2 = [sx * 4, sz * 15];
   const dx = p2[0] - p1[0];
@@ -291,57 +358,198 @@ function buildChamferWall(group, mats, sx, sz) {
   const pierW = (len - winW) / 2 - 0.02;
   const pierX = winW / 2 + pierW / 2;
 
-  // brick masses around the opening
-  g.add(brickBox(len, 1.0, 0.3, mats, 0, 0.5, 0));
-  g.add(brickBox(len, ROOM.h - 3.5, 0.3, mats, 0, (ROOM.h + 3.5) / 2, 0));
-  for (const s of [-1, 1]) {
-    g.add(brickBox(pierW, winH, 0.3, mats, s * pierX, winY, 0));
+  if (withWindow) {
+    // brick masses around the opening
+    g.add(brickBox(len, 1.0, 0.3, mats, 0, 0.5, 0));
+    g.add(brickBox(len, ROOM.h - 3.5, 0.3, mats, 0, (ROOM.h + 3.5) / 2, 0));
+    for (const s of [-1, 1]) {
+      g.add(brickBox(pierW, winH, 0.3, mats, s * pierX, winY, 0));
+    }
+
+    // corridor backdrop behind the glazing
+    const backMat = new THREE.MeshStandardMaterial({ color: 0x141a1f, roughness: 0.95 });
+    const back = new THREE.Mesh(new THREE.PlaneGeometry(len + 1.4, ROOM.h), backMat);
+    back.position.set(0, ROOM.h / 2, -inward * 1.02);
+    back.rotation.y = inward > 0 ? 0 : Math.PI;
+    g.add(back);
+
+    const glowMat = new THREE.MeshStandardMaterial({
+      color: 0x2b3238,
+      emissive: 0x8fa7bb,
+      emissiveIntensity: 0.14,
+      roughness: 0.9,
+    });
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(winW + 0.1, winH), glowMat);
+    glow.position.set(0, winY, -inward * 0.62);
+    glow.rotation.y = inward > 0 ? 0 : Math.PI;
+    g.add(glow);
+
+    // glazing + aluminium frame
+    const glass = new THREE.Mesh(new THREE.PlaneGeometry(winW, winH), mats.glass);
+    glass.position.set(0, winY, inward * 0.14);
+    glass.rotation.y = inward > 0 ? 0 : Math.PI;
+    glass.castShadow = false;
+    g.add(glass);
+
+    const zf = inward * 0.17;
+    const frame = mergeToMesh(
+      [
+        boxGeometryAt(0.1, winH + 0.16, 0.1, -winW / 2 - 0.03, winY, zf),
+        boxGeometryAt(0.1, winH + 0.16, 0.1, winW / 2 + 0.03, winY, zf),
+        boxGeometryAt(winW + 0.16, 0.1, 0.1, 0, winY + winH / 2 + 0.03, zf),
+        boxGeometryAt(winW + 0.16, 0.1, 0.1, 0, winY - winH / 2 - 0.03, zf),
+        boxGeometryAt(0.06, winH, 0.08, 0, winY, zf),
+      ],
+      mats.alu
+    );
+    frame.castShadow = false;
+    g.add(frame);
+
+    // white sill
+    const sill = box(winW + 0.34, 0.08, 0.4, mats.whitePaint, 0, 0.99, inward * 0.15, {
+      cast: false,
+    });
+    g.add(sill);
+  } else {
+    // solid brick wall: one box keeps the courses continuous across the face
+    g.add(brickBox(len, ROOM.h, 0.3, mats, 0, ROOM.h / 2, 0));
+
+    // roll-down projection screen on the wall (mirrors the teacher's PC)
+    const scrW = 4.6;
+    const scrH = scrW * (9 / 16);
+    const scrBottom = 0.95;
+    const scrCY = scrBottom + scrH / 2;
+    const facing = inward > 0 ? 0 : Math.PI;
+    const zFace = inward * 0.17;
+
+    const canvasMat = screenTexture
+      ? new THREE.MeshBasicMaterial({ map: screenTexture, toneMapped: false })
+      : new THREE.MeshStandardMaterial({
+          color: 0xf3f3ee,
+          roughness: 0.96,
+          metalness: 0,
+        });
+    const backing = box(scrW + 0.08, scrH + 0.08, 0.02, mats.graphite, 0, scrCY, inward * 0.14);
+    backing.castShadow = false;
+    g.add(backing);
+    const canvasPlane = new THREE.Mesh(new THREE.PlaneGeometry(scrW, scrH), canvasMat);
+    canvasPlane.position.set(0, scrCY, zFace);
+    canvasPlane.rotation.y = facing;
+    canvasPlane.castShadow = false;
+    canvasPlane.receiveShadow = false;
+    g.add(canvasPlane);
+
+    // cassette + weighted bottom bar
+    const cassette = box(scrW + 0.22, 0.13, 0.13, mats.graphite, 0, scrBottom + scrH + 0.09, inward * 0.17);
+    g.add(cassette);
+    const endL = box(0.05, 0.15, 0.15, mats.alu, -(scrW + 0.22) / 2, scrBottom + scrH + 0.09, inward * 0.17);
+    const endR = box(0.05, 0.15, 0.15, mats.alu, (scrW + 0.22) / 2, scrBottom + scrH + 0.09, inward * 0.17);
+    endL.castShadow = endR.castShadow = false;
+    g.add(endL);
+    g.add(endR);
+    const bottomBar = box(scrW, 0.045, 0.05, mats.graphite, 0, scrBottom - 0.02, inward * 0.2);
+    g.add(bottomBar);
+
+    // short-throw projector on a wall bracket above the screen (Epson-style)
+    const mountY = 4.5;
+    const plateMesh = roundedBox(0.44, 0.06, 0.62, 0.09, mats.whitePaint);
+    plateMesh.rotation.x = Math.PI / 2;
+    plateMesh.position.set(0, mountY - 0.07, inward * 0.175);
+    g.add(plateMesh);
+    g.add(box(0.1, 0.56, 0.07, mats.whitePaint, 0, mountY - 0.13, inward * 0.21));
+    const hinge = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.13, 16), mats.whitePaint);
+    hinge.rotation.z = Math.PI / 2;
+    hinge.position.set(0, mountY, inward * 0.235);
+    g.add(hinge);
+    g.add(box(0.1, 0.07, 1.09, mats.whitePaint, 0, mountY, inward * 0.715));
+    g.add(box(0.115, 0.085, 0.06, mats.whitePaint, 0, mountY, inward * 1.245));
+    // flat diagonal stay between plate base and arm
+    const stayLen = Math.hypot(0.35, 0.45);
+    const stayMesh = box(0.045, 0.03, stayLen, mats.whitePaint, 0, mountY - 0.185, inward * 0.435);
+    stayMesh.rotation.x = Math.atan2(-0.35, 0.45 * inward);
+    g.add(stayMesh);
+    for (const sx of [-1, 1]) {
+      for (const sy of [-1, 1]) {
+        g.add(
+          cyl(0.012, 0.012, 0.01, mats.lightGrey, 10, sx * 0.16, mountY - 0.07 + sy * 0.24, inward * 0.145, {
+            rotX: Math.PI / 2,
+          })
+        );
+      }
+    }
+    g.add(box(0.075, 0.19, 0.075, mats.whitePaint, 0, mountY - 0.11, inward * 0.95));
+    // cable clamp on the arm
+    g.add(box(0.09, 0.06, 0.05, mats.whitePaint, 0.105, mountY, inward * 0.56));
+
+    const pj = new THREE.Group();
+    pj.position.set(0, mountY - 0.29, inward * 0.95);
+    pj.rotation.x = -inward * 0.16;
+    g.add(pj);
+    pj.add(roundedBox(0.46, 0.16, 0.38, 0.05, mats.whitePaint));
+    const lid = roundedBox(0.36, 0.026, 0.28, 0.045, mats.whitePaint);
+    lid.position.set(0, 0.086, -0.01);
+    pj.add(lid);
+
+    const grille = getGrilleMaterial();
+    for (const sx of [-1, 1]) {
+      const vent = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.09), grille);
+      vent.position.set(sx * 0.2315, 0, 0.01);
+      vent.rotation.y = (sx * Math.PI) / 2;
+      pj.add(vent);
+    }
+    const topVent = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.06), grille);
+    topVent.rotation.x = -Math.PI / 2;
+    topVent.position.set(0, 0.0995, -inward * 0.095);
+    pj.add(topVent);
+    const frontVent = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.08), grille);
+    frontVent.rotation.y = inward > 0 ? 0 : Math.PI;
+    frontVent.position.set(0, 0.005, inward * 0.1915);
+    pj.add(frontVent);
+
+    const label = getLabelMaterial();
+    for (const sx of [-1, 1]) {
+      const tag = new THREE.Mesh(new THREE.PlaneGeometry(0.085, 0.018), label);
+      tag.position.set(sx * 0.2315, 0.058, inward * 0.06);
+      tag.rotation.y = (sx * Math.PI) / 2;
+      pj.add(tag);
+    }
+
+    // lens / mirror assembly on the wall-side underside
+    const recess = box(0.3, 0.026, 0.19, mats.blackPlastic, 0, -0.079, -inward * 0.09);
+    recess.castShadow = false;
+    pj.add(recess);
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.03, 24), mats.darkGrey);
+    barrel.position.set(0, -0.095, -inward * 0.085);
+    pj.add(barrel);
+    const glassLens = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.032, 24), mats.blackPlastic);
+    glassLens.position.set(0, -0.096, -inward * 0.085);
+    pj.add(glassLens);
+
+    // control buttons, dials and status LED on the lid
+    for (let b = 0; b < 5; b++) {
+      pj.add(box(0.013, 0.007, 0.013, mats.darkGrey, -0.05 + b * 0.024, 0.102, inward * 0.11));
+    }
+    pj.add(box(0.01, 0.006, 0.01, new THREE.MeshBasicMaterial({ color: 0x39d98a }), 0.09, 0.102, inward * 0.11));
+    for (const dx of [-0.08, 0.08]) {
+      const dial = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.021, 0.014, 18), mats.lightGrey);
+      dial.position.set(dx, 0.101, -inward * 0.02);
+      pj.add(dial);
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.016, 14), mats.graphite);
+      cap.position.set(dx, 0.103, -inward * 0.02);
+      pj.add(cap);
+    }
+
+    // cables up to a wall conduit box
+    g.add(box(0.16, 0.09, 0.035, mats.lightGrey, 0.1, 5.31, inward * 0.16));
+    for (const [cx, cz] of [[0.09, 0.79], [0.13, 0.76]]) {
+      const cable = new THREE.Mesh(
+        tubeGeometryBetween([cx, 4.36, inward * cz], [cx - 0.02, 5.29, inward * 0.19], 0.012),
+        mats.blackCable
+      );
+      cable.castShadow = false;
+      g.add(cable);
+    }
   }
-
-  // corridor backdrop behind the glazing
-  const backMat = new THREE.MeshStandardMaterial({ color: 0x141a1f, roughness: 0.95 });
-  const back = new THREE.Mesh(new THREE.PlaneGeometry(len + 1.4, ROOM.h), backMat);
-  back.position.set(0, ROOM.h / 2, -inward * 1.02);
-  back.rotation.y = inward > 0 ? 0 : Math.PI;
-  g.add(back);
-
-  const glowMat = new THREE.MeshStandardMaterial({
-    color: 0x2b3238,
-    emissive: 0x8fa7bb,
-    emissiveIntensity: 0.14,
-    roughness: 0.9,
-  });
-  const glow = new THREE.Mesh(new THREE.PlaneGeometry(winW + 0.1, winH), glowMat);
-  glow.position.set(0, winY, -inward * 0.62);
-  glow.rotation.y = inward > 0 ? 0 : Math.PI;
-  g.add(glow);
-
-  // glazing + aluminium frame
-  const glass = new THREE.Mesh(new THREE.PlaneGeometry(winW, winH), mats.glass);
-  glass.position.set(0, winY, inward * 0.14);
-  glass.rotation.y = inward > 0 ? 0 : Math.PI;
-  glass.castShadow = false;
-  g.add(glass);
-
-  const zf = inward * 0.17;
-  const frame = mergeToMesh(
-    [
-      boxGeometryAt(0.1, winH + 0.16, 0.1, -winW / 2 - 0.03, winY, zf),
-      boxGeometryAt(0.1, winH + 0.16, 0.1, winW / 2 + 0.03, winY, zf),
-      boxGeometryAt(winW + 0.16, 0.1, 0.1, 0, winY + winH / 2 + 0.03, zf),
-      boxGeometryAt(winW + 0.16, 0.1, 0.1, 0, winY - winH / 2 - 0.03, zf),
-      boxGeometryAt(0.06, winH, 0.08, 0, winY, zf),
-    ],
-    mats.alu
-  );
-  frame.castShadow = false;
-  g.add(frame);
-
-  // white sill + skirting
-  const sill = box(winW + 0.34, 0.08, 0.4, mats.whitePaint, 0, 0.99, inward * 0.15, {
-    cast: false,
-  });
-  g.add(sill);
 
   const skirtMat = new THREE.MeshStandardMaterial({ color: 0x35393d, roughness: 0.8 });
   const skirt = box(len - 0.2, 0.1, 0.06, skirtMat, 0, 0.05, inward * 0.18, {
@@ -427,21 +635,7 @@ function buildNearWall(group, mats) {
   group.add(brickBox(2.7, ROOM.h, 0.3, mats, 2.65, ROOM.h / 2, z));
   group.add(brickBox(2.8, 2.9, 0.3, mats, 0, 4.95, z));
 
-  // whiteboard + electrical panels on the left brick mass
-  const board = box(1.4, 1.0, 0.03, mats.whitePaint, -3.1, 1.75, z - 0.17);
-  board.castShadow = false;
-  group.add(board);
-  const boardFrame = [
-    boxGeometryAt(1.48, 0.04, 0.045, -3.1, 2.26, z - 0.17),
-    boxGeometryAt(1.48, 0.04, 0.045, -3.1, 1.24, z - 0.17),
-    boxGeometryAt(0.04, 1.02, 0.045, -3.82, 1.75, z - 0.17),
-    boxGeometryAt(0.04, 1.02, 0.045, -2.38, 1.75, z - 0.17),
-  ];
-  const boardMesh = mergeToMesh(boardFrame, mats.alu);
-  boardMesh.castShadow = false;
-  group.add(boardMesh);
-  group.add(box(0.45, 0.03, 0.06, mats.alu, -3.1, 1.22, z - 0.2));
-
+  // electrical panels on the left brick mass
   for (const px of [-2.0, -1.55]) {
     group.add(box(0.38, 0.5, 0.09, mats.lightGrey, px, 1.85, z - 0.19));
     group.add(box(0.3, 0.4, 0.012, mats.darkGrey, px, 1.86, z - 0.245));
@@ -534,7 +728,7 @@ function buildProps(group, roof, mats) {
   group.add(box(0.06, 0.1, 21.4, skirtMat, 7.94, 0.05, 0, { cast: false }));
 }
 
-export function buildRoom(scene, mats) {
+export function buildRoom(scene, mats, options = {}) {
   const group = new THREE.Group();
   group.name = "hall";
 
@@ -550,7 +744,8 @@ export function buildRoom(scene, mats) {
   buildSideWall(group, mats, 1);
   buildChamferWall(group, mats, 1, 1);
   buildChamferWall(group, mats, 1, -1);
-  buildChamferWall(group, mats, -1, 1);
+  // corner by the teacher desk: solid brick, no window
+  buildChamferWall(group, mats, -1, 1, false, options.projectorScreen || null);
   buildChamferWall(group, mats, -1, -1);
   buildFarWall(group, mats);
   buildNearWall(group, mats);
