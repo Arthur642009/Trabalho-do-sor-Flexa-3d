@@ -1,4 +1,4 @@
-/* Aula de C# exibida nos monitores do professor e espelhada na tela de projeção. */
+/* Aula de C# em slides, exibida no monitor do professor e espelhada na projeção. */
 import * as THREE from "three";
 
 function roundRect(ctx, x, y, w, h, r) {
@@ -15,21 +15,90 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-export function createLessonTexture() {
+const KW = "#569cd6";
+const TY = "#4ec9b0";
+const FN = "#dcdcaa";
+const ST = "#ce9178";
+const NU = "#b5cea8";
+const DF = "#d4d4d4";
+
+const L = (...parts) => parts;
+
+const SLIDES = [
+  {
+    title: "Variáveis",
+    bullets: [
+      ["Variáveis", "caixas que guardam valores"],
+      ["int · double", "números inteiros e decimais"],
+      ["string · bool", "textos e verdadeiro/falso"],
+      ["Sempre declarar", "informe o tipo antes do nome"],
+    ],
+    code: [
+      L([["using", KW], [" System;", DF]]),
+      L(),
+      L([["class", KW], [" Programa", TY]]),
+      L([["{", DF]]),
+      L([["    static", KW], [" ", DF], ["void", KW], [" Main()", FN]]),
+      L([["    {", DF]]),
+      L([["        int", KW], [" idade = ", DF], ["17", NU], [";", DF]]),
+      L([["        double", KW], [" nota = ", DF], ["8.5", NU], [";", DF]]),
+      L([["        string", KW], [" nome = ", DF], ['"Ana"', ST], [";", DF]]),
+      L([["        bool", KW], [" aprovado = ", DF], ["true", KW], [";", DF]]),
+      L([["        Console", TY], [".WriteLine", FN], ["(nome);", DF]]),
+      L([["    }", DF]]),
+      L([["}", DF]]),
+    ],
+  },
+  {
+    title: "Condicionais if / else",
+    bullets: [
+      ["if / else", "um caminho para cada caso"],
+      ["Comparações", "==, !=, >, <, >=, <="],
+      ["Condições compostas", "&& (e) · || (ou)"],
+      ["Blocos { }", "agrupam as instruções"],
+    ],
+    code: [
+      L([["double", KW], [" nota = ", DF], ["8.5", NU], [";", DF]]),
+      L(),
+      L([["if", KW], [" (nota >= ", DF], ["6", NU], [")", DF]]),
+      L([["{", DF]]),
+      L([["    Console", TY], [".WriteLine", FN], ["(", DF], ['"Aprovado!"', ST], [");", DF]]),
+      L([["}", DF]]),
+      L([["else", KW]]),
+      L([["{", DF]]),
+      L([["    Console", TY], [".WriteLine", FN], ["(", DF], ['"Recuperação"', ST], [");", DF]]),
+      L([["}", DF]]),
+    ],
+  },
+  {
+    title: "Laços de repetição",
+    bullets: [
+      ["while", "repete enquanto for verdade"],
+      ["for", "repete um número de vezes"],
+      ["foreach", "percorre listas e coleções"],
+      ["Cuidado", "sempre altere a condição"],
+    ],
+    code: [
+      L([["int", KW], [" contador = ", DF], ["0", NU], [";", DF]]),
+      L(),
+      L([["while", KW], [" (contador < ", DF], ["5", NU], [")", DF]]),
+      L([["{", DF]]),
+      L([["    Console", TY], [".WriteLine", FN], ["(", DF], ['"Olá!"', ST], [");", DF]]),
+      L([["    contador++;", DF]]),
+      L([["}", DF]]),
+      L(),
+      L([["for", KW], [" (", DF], ["int", KW], [" i = ", DF], ["0", NU], ["; i < ", DF], ["3", NU], ["; i++)", DF]]),
+      L([["{", DF]]),
+      L([["    Console", TY], [".WriteLine", FN], ["(i);", DF]]),
+      L([["}", DF]]),
+    ],
+  },
+];
+
+function drawSlide(ctx, index) {
   const W = 1280;
   const H = 720;
-  const canvas = document.createElement("canvas");
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext("2d");
-
-  const KW = "#569cd6";
-  const TY = "#4ec9b0";
-  const FN = "#dcdcaa";
-  const ST = "#ce9178";
-  const NU = "#b5cea8";
-  const VA = "#9cdcfe";
-  const DF = "#d4d4d4";
+  const slide = SLIDES[index];
 
   ctx.fillStyle = "#f2f3f5";
   ctx.fillRect(0, 0, W, H);
@@ -46,22 +115,16 @@ export function createLessonTexture() {
   ctx.fillText("Programação em C#", W - 48, 38);
   ctx.textAlign = "left";
 
-  // title
+  // slide title
   ctx.fillStyle = "#20242b";
-  ctx.font = "800 52px 'Segoe UI', Arial, sans-serif";
-  ctx.fillText("Aula 03 — Laços de repetição", 48, 152);
+  ctx.font = "800 48px 'Segoe UI', Arial, sans-serif";
+  ctx.fillText(slide.title, 48, 152);
   ctx.fillStyle = "#c8102e";
-  ctx.fillRect(48, 198, 96, 8);
+  ctx.fillRect(48, 196, 96, 8);
 
-  // agenda
-  const bullets = [
-    ["Variáveis", "int, double, string e bool"],
-    ["Condicionais", "if / else para decisões"],
-    ["Laços", "while, for e foreach"],
-    ["Prática", "resolva o RPG A Vila dos Bugs"],
-  ];
+  // bullets
   let by = 268;
-  for (const [head, sub] of bullets) {
+  for (const [head, sub] of slide.bullets) {
     ctx.fillStyle = "#c8102e";
     ctx.beginPath();
     ctx.arc(62, by, 7, 0, Math.PI * 2);
@@ -70,9 +133,9 @@ export function createLessonTexture() {
     ctx.font = "700 30px 'Segoe UI', Arial, sans-serif";
     ctx.fillText(head, 88, by + 1);
     ctx.fillStyle = "#5b6470";
-    ctx.font = "400 25px 'Segoe UI', Arial, sans-serif";
-    ctx.fillText(sub, 88, by + 39);
-    by += 94;
+    ctx.font = "400 24px 'Segoe UI', Arial, sans-serif";
+    ctx.fillText(sub, 88, by + 38);
+    by += 92;
   }
 
   // code editor card
@@ -91,25 +154,9 @@ export function createLessonTexture() {
   ctx.font = "600 22px 'Segoe UI', Arial, sans-serif";
   ctx.fillText("Programa.cs", cx + 26, cy + 25);
 
-  const code = [
-    [[["using", KW], [" System;", DF]]],
-    [],
-    [[["class", KW], [" Programa", TY]]],
-    [[["{", DF]]],
-    [[["    static", KW], [" ", DF], ["void", KW], [" Main()", FN]]],
-    [[["    {", DF]]],
-    [[["        int", KW], [" contador = ", DF], ["0", NU], [";", DF]]],
-    [[["        while", KW], [" (contador < ", DF], ["5", NU], [")", DF]]],
-    [[["        {", DF]]],
-    [[["            Console", TY], [".WriteLine", FN], ["(", DF], ['"Olá, SENAI!"', ST], [");", DF]]],
-    [[["            contador++;", DF]]],
-    [[["        }", DF]]],
-    [[["    }", DF]]],
-    [[["}", DF]]],
-  ];
   let ly = cy + 78;
   ctx.font = "600 20px Consolas, 'Courier New', monospace";
-  for (const line of code) {
+  for (const line of slide.code) {
     let lx = cx + 30;
     for (const part of line) {
       for (const [text, color] of part) {
@@ -125,14 +172,47 @@ export function createLessonTexture() {
   ctx.fillStyle = "#8a929d";
   ctx.font = "500 21px 'Segoe UI', Arial, sans-serif";
   ctx.fillText("Material de apoio — Aula 03", 48, 668);
+  ctx.textAlign = "center";
+  ctx.fillText(`${index + 1} / ${SLIDES.length}`, W / 2, 668);
   ctx.textAlign = "right";
   ctx.fillText("SENAI Caxias do Sul", W - 48, 668);
   ctx.textAlign = "left";
+}
+
+export function createLessonDeck() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1280;
+  canvas.height = 720;
+  const ctx = canvas.getContext("2d");
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.minFilter = THREE.LinearFilter;
   texture.magFilter = THREE.LinearFilter;
   texture.generateMipmaps = false;
-  return texture;
+
+  let index = 0;
+  function draw() {
+    drawSlide(ctx, index);
+    texture.needsUpdate = true;
+  }
+  function goTo(i) {
+    index = ((i % SLIDES.length) + SLIDES.length) % SLIDES.length;
+    draw();
+  }
+  function advance() {
+    goTo(index + 1);
+  }
+
+  draw();
+
+  return {
+    texture,
+    count: SLIDES.length,
+    advance,
+    goTo,
+    get index() {
+      return index;
+    },
+  };
 }

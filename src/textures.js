@@ -484,28 +484,62 @@ export function hazardTexture(aniso = 8) {
 }
 
 export function exitSignTexture(aniso = 8) {
-  const w = 256;
-  const h = 128;
+  const w = 512;
+  const h = 160;
+  const cream = "#f4e9c2";
+  const green = "#0a5f33";
   const c = makeCanvas(w, h, (ctx) => {
-    ctx.fillStyle = "#0c8a3f";
+    ctx.fillStyle = green;
     ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(26, 40, 8, 48);
+    ctx.strokeStyle = cream;
+    ctx.lineWidth = 5;
+    ctx.strokeRect(7, 7, w - 14, h - 14);
+
+    ctx.fillStyle = cream;
+    let font = 68;
+    ctx.font = `900 ${font}px 'Arial Black', 'Segoe UI', Arial, sans-serif`;
+    while (ctx.measureText("SAÍDA").width > 206 && font > 40) {
+      font -= 2;
+      ctx.font = `900 ${font}px 'Arial Black', 'Segoe UI', Arial, sans-serif`;
+    }
+    ctx.textBaseline = "middle";
+    ctx.fillText("SAÍDA", 26, 84);
+
+    // open door frame with the person stepping through
+    ctx.fillRect(250, 20, 62, 120);
+    ctx.fillStyle = green;
+    ctx.fillRect(257, 28, 48, 112);
+    ctx.fillStyle = cream;
+    ctx.strokeStyle = cream;
+    ctx.lineWidth = 9;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
     ctx.beginPath();
-    ctx.arc(60, 34, 8, 0, Math.PI * 2);
+    ctx.arc(280, 48, 8, 0, Math.PI * 2);
     ctx.fill();
     ctx.beginPath();
-    ctx.moveTo(52, 48);
-    ctx.lineTo(78, 62);
-    ctx.lineTo(66, 78);
-    ctx.lineTo(86, 82);
-    ctx.lineTo(70, 96);
-    ctx.lineTo(56, 78);
-    ctx.lineTo(46, 90);
+    ctx.moveTo(279, 61);
+    ctx.lineTo(273, 86);
+    ctx.moveTo(278, 66);
+    ctx.lineTo(294, 74);
+    ctx.moveTo(278, 66);
+    ctx.lineTo(263, 78);
+    ctx.moveTo(273, 86);
+    ctx.lineTo(293, 96);
+    ctx.lineTo(298, 116);
+    ctx.moveTo(273, 86);
+    ctx.lineTo(259, 101);
+    ctx.lineTo(250, 109);
+    ctx.stroke();
+
+    // exit arrow
+    ctx.fillRect(318, 66, 66, 28);
+    ctx.beginPath();
+    ctx.moveTo(384, 42);
+    ctx.lineTo(444, 80);
+    ctx.lineTo(384, 118);
     ctx.closePath();
     ctx.fill();
-    ctx.font = "700 40px 'Segoe UI', Arial, sans-serif";
-    ctx.fillText("SAÍDA", 110, 82);
   });
   return toTexture(c, { aniso });
 }

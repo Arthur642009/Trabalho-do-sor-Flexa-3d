@@ -7,7 +7,7 @@ import { createMaterials } from "./materials.js";
 import { buildRoom, ROOM } from "./room.js";
 import { buildLines } from "./stations.js";
 import { buildProps, ChairPhysics } from "./props.js";
-import { createLessonTexture } from "./lesson.js";
+import { createLessonDeck } from "./lesson.js";
 import { buildRobot } from "./robot.js";
 import { createVR } from "./vr.js";
 import { createWalk } from "./walk.js";
@@ -170,11 +170,11 @@ const rpg = createRpg({
     rpgResumeWalk = false;
   },
 });
-const lessonTexture = createLessonTexture();
-const room = buildRoom(scene, mats, { projectorScreen: lessonTexture });
+const lessonDeck = createLessonDeck();
+const room = buildRoom(scene, mats, { projectorScreen: lessonDeck.texture });
 const lines = buildLines(mats, renderer);
 scene.add(lines.root);
-const props = buildProps(mats, { rpgScreens: rpg.screens, lessonScreen: lessonTexture });
+const props = buildProps(mats, { rpgScreens: rpg.screens, lessonScreen: lessonDeck.texture });
 scene.add(props.group);
 const chairPhysics = new ChairPhysics(props.chairs);
 const robot = buildRobot(scene, mats, renderer);
@@ -216,6 +216,7 @@ const chairHits = props.chairs.map((chair) => chair.userData.hit);
 const hitToChair = new Map(chairHits.map((hit) => [hit, hit.userData.chair]));
 
 const rpgHits = props.rpgScreens.map((entry) => entry.hit).filter(Boolean);
+const lessonHits = [props.lessonHit, room.lessonScreenHit].filter(Boolean);
 
 const hmiHits = [];
 const hmiToStation = new Map();
@@ -239,6 +240,7 @@ function pickInteractable(clientX, clientY) {
   const hmi = raycaster.intersectObjects(hmiHits, false)[0];
   const dev = raycaster.intersectObjects(devScreens, false)[0];
   const rpgHit = raycaster.intersectObjects(rpgHits, false)[0];
+  const lessonHit = raycaster.intersectObjects(lessonHits, false)[0];
   let best = null;
   if (hmi) best = { type: "hmi", station: hmiToStation.get(hmi.object) || null, d: hmi.distance };
   if (dev && (!best || dev.distance < best.d)) {
@@ -246,6 +248,9 @@ function pickInteractable(clientX, clientY) {
   }
   if (rpgHit && (!best || rpgHit.distance < best.d)) {
     best = { type: "rpg", d: rpgHit.distance };
+  }
+  if (lessonHit && (!best || lessonHit.distance < best.d)) {
+    best = { type: "lesson", d: lessonHit.distance };
   }
   if (!best) return null;
   return { type: best.type, station: best.station, monitor: best.monitor };
@@ -534,6 +539,10 @@ renderer.domElement.addEventListener("pointerup", (ev) => {
     openRpg();
     return;
   }
+  if (target && target.type === "lesson") {
+    lessonDeck.advance();
+    return;
+  }
   if (target && target.type === "hmi") {
     if (target.station?.isRobot) openProgramPanel();
     else openBlockLab(target.station);
@@ -573,7 +582,9 @@ renderer.domElement.addEventListener("pointermove", (ev) => {
         ? "Abrir Dev Lab — atividades de programação"
         : target?.type === "rpg"
           ? "Jogar RPG do Código — A Vila dos Bugs"
-          : chairHit
+          : target?.type === "lesson"
+            ? "Passar slide da aula (monitor e projetor)"
+            : chairHit
             ? "Clique para empurrar a cadeira"
             : "";
 });
@@ -596,6 +607,7 @@ function pickAtCenter(maxHmi, maxEntry, maxDev = 4.5, maxChair = 3.2) {
   const hmi = raycaster.intersectObjects(hmiHits, false)[0];
   const dev = raycaster.intersectObjects(devScreens, false)[0];
   const rpgHit = raycaster.intersectObjects(rpgHits, false)[0];
+  const lessonHit = raycaster.intersectObjects(lessonHits, false)[0];
   const hit = raycaster.intersectObjects(hitboxes, false)[0];
   const chairHit = raycaster.intersectObjects(chairHits, false)[0];
   const hits = [];
@@ -607,6 +619,9 @@ function pickAtCenter(maxHmi, maxEntry, maxDev = 4.5, maxChair = 3.2) {
   }
   if (rpgHit && rpgHit.distance <= maxDev) {
     hits.push({ type: "rpg", d: rpgHit.distance });
+  }
+  if (lessonHit && lessonHit.distance <= maxDev) {
+    hits.push({ type: "lesson", d: lessonHit.distance });
   }
   if (hit && hit.distance <= maxEntry) {
     hits.push({ type: "entry", entry: hitToEntry.get(hit.object) || null, d: hit.distance });
@@ -634,6 +649,8 @@ function inspectCenter(ev) {
       beginSit(aim.monitor);
     } else if (aim?.type === "rpg") {
       openRpg();
+    } else if (aim?.type === "lesson") {
+      lessonDeck.advance();
     } else if (aim?.type === "chair" && aim.chair) {
       chairPhysics.pushFromCamera(aim.chair, camera.position);
     } else if (aim?.type === "entry" && aim.entry) {
@@ -658,6 +675,10 @@ function inspectCenter(ev) {
       openRpg();
       return;
     }
+    if (target?.type === "lesson") {
+      lessonDeck.advance();
+      return;
+    }
     const chairHit = pickChair(ev.clientX, ev.clientY);
     if (chairHit?.chair) {
       chairPhysics.pushFromCamera(chairHit.chair, camera.position, 1.65, chairHit.point);
@@ -675,6 +696,8 @@ function inspectCenter(ev) {
     beginSit(aim.monitor);
   } else if (aim?.type === "rpg") {
     openRpg();
+  } else if (aim?.type === "lesson") {
+    lessonDeck.advance();
   } else if (aim?.type === "chair" && aim.chair) {
     chairPhysics.pushFromCamera(aim.chair, camera.position);
   } else if (aim?.type === "entry" && aim.entry) {
@@ -707,6 +730,9 @@ function updateAim(dt) {
   } else if (aim?.type === "rpg") {
     crosshair.classList.add("is-target");
     crosshairHint.textContent = walk.isTouch() ? "Interagir · jogar RPG do Código" : "E · jogar RPG do Código";
+  } else if (aim?.type === "lesson") {
+    crosshair.classList.add("is-target");
+    crosshairHint.textContent = walk.isTouch() ? "Interagir · passar slide" : "E · passar slide";
   } else if (aim?.type === "chair" && aim.chair) {
     crosshair.classList.add("is-target");
     crosshairHint.textContent = walk.isTouch() ? "Interagir · empurrar" : "E · empurrar cadeira";
@@ -1702,6 +1728,7 @@ if (import.meta.env.DEV) {
     openBlockLab,
     rpg,
     openRpg,
+    lessonDeck,
     hmiHits,
     graphics,
     applyGraphicsSettings,

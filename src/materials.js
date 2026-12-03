@@ -138,8 +138,8 @@ export function createMaterials(renderer) {
       map: tExit,
       emissive: 0xffffff,
       emissiveMap: tExit,
-      emissiveIntensity: 0.7,
-      roughness: 0.5,
+      emissiveIntensity: 0.4,
+      roughness: 0.55,
     }),
     courseBoard: new THREE.MeshStandardMaterial({
       map: tCourse,

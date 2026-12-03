@@ -602,23 +602,34 @@ export function buildProps(mats, options = {}) {
   const rpgScreens = [];
   const rpgTextures = options.rpgScreens || null;
   const lessonTexture = options.lessonScreen || null;
+  let lessonHit = null;
   [
     { z: 8.95, key: "arena", tilt: -0.1 },
-    { z: 9.65, key: "code", tilt: 0.1 },
+    { z: 9.65, key: "lesson", tilt: 0.1 },
   ].forEach(({ z, key, tilt }) => {
+    const isRpg = key === "arena";
     let screenMat = mats.screen;
-    if (key === "arena" && rpgTextures) {
+    if (isRpg && rpgTextures) {
       screenMat = new THREE.MeshBasicMaterial({ map: rpgTextures.arena, toneMapped: false });
     } else if (lessonTexture) {
       screenMat = new THREE.MeshBasicMaterial({ map: lessonTexture, toneMapped: false });
     }
-    const mon = monitor(mats, { w: 0.6, h: 0.36, screenMat, hitFlag: "rpgScreen" });
+    const mon = monitor(mats, {
+      w: 0.6,
+      h: 0.36,
+      screenMat,
+      hitFlag: isRpg ? "rpgScreen" : "lessonScreen",
+    });
     mon.position.set(-6.7, 0.76, z);
     // slight toe-in so both screens angle toward the chair
     mon.rotation.y = Math.PI / 2 + tilt;
     mon.name = `teacher-monitor-${key}`;
     group.add(mon);
-    rpgScreens.push({ hit: mon.userData.hit, monitor: mon, screen: mon.userData.screen, key });
+    if (isRpg) {
+      rpgScreens.push({ hit: mon.userData.hit, monitor: mon, screen: mon.userData.screen, key });
+    } else {
+      lessonHit = mon.userData.hit;
+    }
   });
 
   const teacherKb = keyboard(mats);
@@ -681,5 +692,5 @@ export function buildProps(mats, options = {}) {
 
   addShadows(group, true, true);
 
-  return { group, monitors, chairs, rpgScreens };
+  return { group, monitors, chairs, rpgScreens, lessonHit };
 }
